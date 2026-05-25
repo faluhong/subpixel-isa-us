@@ -14,7 +14,7 @@ statistical results related to the CONUS %ISA dataset generation and ISA analysi
 
 ```text
 subpixel-isa-us/
-├── data/           # Auxiliary datasets for the production generation
+├── data/           # Auxiliary datasets for the product generation
 ├── pythoncode/     # Core scripts for data processing, analysis and visualization
 ├── results/        # Statistical results for accuracy assessment, analysis and visualization
 ├── LICENSE         # License file
