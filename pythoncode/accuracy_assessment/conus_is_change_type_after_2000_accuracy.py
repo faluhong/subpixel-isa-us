@@ -13,11 +13,11 @@ rootpath = os.path.abspath(os.path.join(pwd, '../..'))
 path_pythoncode = join(rootpath, 'pythoncode')
 sys.path.append(path_pythoncode)
 
-from pythoncode.accurace_assessment.utils_good_practice_accuracy_assessment import (generate_good_practice_matrix,
+from accuracy_assessment.utils_good_practice_accuracy_assessment import (generate_good_practice_matrix,
                                                                                     plot_df_confusion,
                                                                                     get_adjusted_area_and_margin_of_error)
 
-from pythoncode.accurace_assessment.utils_conus_is_pct_change_type_assessment import (get_weight_for_whole_conus_is_change_type,
+from accuracy_assessment.utils_conus_is_pct_change_type_assessment import (get_weight_for_whole_conus_is_change_type,
                                                                                       prepare_evaluation_data)
 
 

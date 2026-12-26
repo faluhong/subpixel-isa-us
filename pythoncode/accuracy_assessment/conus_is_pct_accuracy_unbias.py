@@ -15,7 +15,7 @@ path_pythoncode = os.path.join(rootpath, 'pythoncode')
 sys.path.append(path_pythoncode)
 
 from pythoncode.util_function.Error_statistical import Error_statistical
-from pythoncode.accurace_assessment.conus_is_pct_accuracy import (get_evaluation_sample_chips,
+from accuracy_assessment.conus_is_pct_accuracy import (get_evaluation_sample_chips,
                                                                   get_accuracy_report_different_resolution)
 
 
@@ -59,24 +59,17 @@ def prepare_evaluation_ard_data(sample_folder, sample_block_size,
     return (array_reference_isp_sum, array_annual_nlcd_isp_sum, array_conus_isp_sum)
 
 
-def get_ns_is_weight(data_flag, isp_folder, array_target_year):
+def get_ns_is_weight(array_target_year):
     """
         get the weight of natural surface and impervious surface
 
-        :param data_flag: the data flag, such as 'conus_isp' or 'annual_nlcd'
-        :param isp_folder:
         :param array_target_year: the target year of CONUS IPS mapping, such as from 1988 to 2020
         :return:
     """
 
-    if data_flag == 'annual_nlcd':
-        output_folder = join(rootpath, 'results', 'isp_change_stats', 'conus_summary', data_flag)
-    elif data_flag == 'conus_isp':
-        output_folder = join(rootpath, 'results', 'isp_change_stats', 'conus_summary', data_flag, isp_folder)
-    else:
-        raise ValueError('data_flag must be conus_isp or annual_nlcd')
-
-    df_is_change_sum_conus = pd.read_csv(join(output_folder, 'conus_is_change_type_summary.csv'))
+    # the IS change type summary was consolidated into the adjusted CONUS CSV
+    output_folder = join(rootpath, 'results', 'isp_change_stats', 'conus_level')
+    df_is_change_sum_conus = pd.read_csv(join(output_folder, 'conus_is_area_change_adjust_1988_2020.csv'))
 
     df_is_change_sum_conus_cal = df_is_change_sum_conus[np.isin(df_is_change_sum_conus['year_2'].values, array_target_year)].copy()
 
@@ -158,14 +151,9 @@ if __name__ == '__main__':
                                                         output_filename_prefix=output_filename_prefix)
 
     # get the weight of different stratum
-    data_flag = 'conus_isp'
-    isp_folder = 'individual_year_tile_post_processing_binary_is_ndvi015_sm'
-
     array_target_year = np.arange(2010, 2021)
 
-    (weight_ns_mean, weight_is_mean) = get_ns_is_weight(data_flag=data_flag,
-                                                        isp_folder=isp_folder,
-                                                        array_target_year=array_target_year)
+    (weight_ns_mean, weight_is_mean) = get_ns_is_weight(array_target_year=array_target_year)
 
     i_resolution = 0  # 30 m
 

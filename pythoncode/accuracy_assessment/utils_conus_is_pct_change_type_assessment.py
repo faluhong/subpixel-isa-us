@@ -32,7 +32,8 @@ def get_weight_for_whole_conus_is_change_type(array_target_year, data_flag, isp_
     if rootpath_project_folder is None:
         rootpath_project_folder = rootpath
 
-    output_folder = join(rootpath, 'results', 'isp_change_stats', 'conus_summary', data_flag, isp_folder)
+    # the CONUS IS change type count CSV was moved to the conus_level root folder
+    output_folder = join(rootpath_project_folder, 'results', 'isp_change_stats', 'conus_level')
     df_is_change_sum_conus = pd.read_csv(join(output_folder, 'conus_is_change_type_count_with_sm.csv'))
 
     df_is_change_sum_conus_cal = df_is_change_sum_conus[np.isin(df_is_change_sum_conus['year_1'].values, (array_target_year[0:-1]))].copy()

@@ -20,14 +20,14 @@ rootpath = os.path.abspath(os.path.join(pwd, '../..'))
 path_pythoncode = join(rootpath, 'pythoncode')
 sys.path.append(path_pythoncode)
 
-from pythoncode.accurace_assessment.utils_good_practice_accuracy_assessment import (plot_df_confusion,
+from accuracy_assessment.utils_good_practice_accuracy_assessment import (plot_df_confusion,
                                                                                     get_adjusted_area_and_margin_of_error,
                                                                                     calculate_actual_pixel_after_starta_change,
                                                                                     get_area_corrected_df_after_strata_change)
 
-from pythoncode.accurace_assessment.utils_conus_is_pct_change_type_assessment import (get_weight_for_whole_conus_is_change_type, )
+from accuracy_assessment.utils_conus_is_pct_change_type_assessment import (get_weight_for_whole_conus_is_change_type, )
 
-from pythoncode.accurace_assessment.conus_is_change_type_after_2000_accuracy import (prepare_interpretation_dataframe,
+from accuracy_assessment.conus_is_change_type_after_2000_accuracy import (prepare_interpretation_dataframe,
                                                                                      get_map_reference_label_based_on_match_flag)
 
 
@@ -127,13 +127,12 @@ def report_strata_change_accuracy(array_ori_strata,
 if __name__ == '__main__':
 
     sample_folder = 'v3_conus_2000_2020'
-    match_flag = 'buffer_match'  # exact_match or buffer_match (buffer match means agreement based on three-year window)
+    match_flag = 'exact_match'  # exact_match or buffer_match (buffer match means agreement based on three-year window)
     print(f'match_flag: {match_flag}')
     print(f'processing {sample_folder}')
 
     data_flag = 'conus_isp'
     isp_folder = 'individual_year_tile_post_processing_binary_is_ndvi015_sm'
-
 
     warnings.filterwarnings('ignore')
 

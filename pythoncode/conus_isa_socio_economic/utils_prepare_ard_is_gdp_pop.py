@@ -17,55 +17,50 @@ sys.path.append(path_pythoncode)
 from pythoncode.conus_isa_centroid.is_centroid_extraction import (get_target_basic_info)
 
 
-def read_state_is_area(df_conus_state_basic_info, data_flag, isp_folder,
+def read_state_is_area(df_conus_state_basic_info,
                        array_target_year=None,
                        flag_adjust=False):
     """
-    read the state-level ISP data, including the ISP area and percentage
+        read the state-level ISP data, including the ISP area and percentage
+
+        The annual series (1988-2020) are reconstructed from the adjusted CONUS
+        IS change CSV, which stores one row per adjacent year pair.
 
     :param df_conus_state_basic_info:
-    :param data_flag:
-    :param isp_folder:
     :param array_target_year:
     :param flag_adjust: flag to indicate whether to use the adjusted IS area
     :return:
     """
 
-    if data_flag == 'conus_isp':
-        array_isp_year = np.arange(1985, 2023, 1)
-    elif data_flag == 'annual_nlcd':
-        array_isp_year = np.arange(1985, 2024, 1)
+    array_isp_year = np.arange(1988, 2021, 1)
+
+    filename_extract_state_is_area = join(rootpath, 'results', 'isp_change_stats',
+                                          'state_level', 'state_is_area_change_adjust_1988_2020.csv')
+    df_state_is_change = pd.read_csv(filename_extract_state_is_area)
+
+    if flag_adjust:
+        column_year_1 = 'is_area_year_1_adjust'
+        column_year_2 = 'is_area_year_2_adjust'
     else:
-        raise ValueError('The data_flag is not correct')
+        column_year_1 = 'is_area_year_1'
+        column_year_2 = 'is_area_year_2'
 
     array_is_pct = np.zeros((len(df_conus_state_basic_info), len(array_isp_year)))
     array_is_area = np.zeros((len(df_conus_state_basic_info), len(array_isp_year)))
 
-    if flag_adjust is False:
-        # read the map-based IS area
-        filename_extract_state_is_area = join(rootpath, 'results', 'isp_change_stats', 'state_level', data_flag,
-                                              f'state_isp_stats_{isp_folder}.csv')
+    for i_state in range(0, len(df_conus_state_basic_info)):
+        state_short_name = df_conus_state_basic_info['STUSPS'].values[i_state]
+        mask_match = df_state_is_change['STUSPS'].values == state_short_name
+        assert np.count_nonzero(mask_match) == len(array_isp_year) - 1, \
+            f'no match for {state_short_name}'
 
-        df_state_isp_annual_change = pd.read_csv(filename_extract_state_is_area)
+        df_state_single = df_state_is_change[mask_match].sort_values('year_1')
+        total_area = df_state_single['total_area'].values[0]
 
-        for i_state in range(0, len(df_conus_state_basic_info)):
-            array_is_pct[i_state, :] = df_state_isp_annual_change.iloc[i_state, 3:3 + len(array_isp_year)].values
-            array_is_area[i_state, :] = df_state_isp_annual_change.iloc[i_state, 4 + len(array_isp_year):].values
-
-    else:
-        filename_extract_state_is_area = join(rootpath, 'results', 'isp_change_stats', 'state_level', data_flag,
-                                              f'conus_state_is_stats_adjust_{isp_folder}.gpkg')
-        df_state_isp_annual_change = gpd.read_file(filename_extract_state_is_area)
-
-        # drop the geometry column
-        df_state_isp_annual_change = pd.DataFrame(df_state_isp_annual_change.drop(columns=['geometry', 'total_area']))
-
-        for i_state in range(0, len(df_conus_state_basic_info)):
-            for i_year in range(0, len(array_isp_year)):
-                array_is_pct[i_state, i_year] = df_state_isp_annual_change.loc[i_state, f'is_pct_{array_isp_year[i_year]}']
-                array_is_area[i_state, i_year] = df_state_isp_annual_change.loc[i_state, f'is_area_{array_isp_year[i_year]}']
-
-        array_is_area = array_is_area / 1e6     # convert from m2 to km2
+        # convert from m2 to km2
+        array_is_area[i_state, :-1] = df_state_single[column_year_1].values / 1e6
+        array_is_area[i_state, -1] = df_state_single[column_year_2].values[-1] / 1e6
+        array_is_pct[i_state, :] = array_is_area[i_state, :] / (total_area / 1e6) * 100.0
 
     if array_target_year is not None:
         array_return_year = array_isp_year[np.isin(array_isp_year, array_target_year)]
@@ -154,7 +149,7 @@ def extract_state_population(df_conus_state_basic_info, df_state_pop, array_targ
     return (array_return_year, array_return_pop)
 
 
-def prepare_ard_state_is_gdp_population(path_urban_pulse, data_flag, isp_folder, array_target_year,
+def prepare_ard_state_is_gdp_population(path_urban_pulse, array_target_year,
                                         flag_adjust=False):
     """
         prepare the annual state IS, GDP, and population data for analysis
@@ -188,76 +183,60 @@ def prepare_ard_state_is_gdp_population(path_urban_pulse, data_flag, isp_folder,
     (array_return_year,
      array_is_area,
      array_is_pct) = read_state_is_area(df_conus_state_basic_info,
-                                        data_flag,
-                                        isp_folder,
                                         array_target_year=array_target_year,
                                         flag_adjust=flag_adjust,)
 
     return (df_conus_state_basic_info, array_is_area, array_is_pct, array_real_gdp, array_nominal_gdp, array_pop)
 
 
-def read_msa_is_area(df_conus_msa_basic_info, data_flag, isp_folder,
+def read_msa_is_area(df_conus_msa_basic_info,
                      array_target_year=None,
                      flag_adjust=False,):
     """
-    read the county level ISP data, including the ISP area and percentage
+        read the MSA (M1 only) level ISP data, including the ISP area and percentage
+
+        The annual series (1988-2020) are reconstructed from the adjusted CONUS
+        IS change CSV, which stores one row per adjacent year pair.
 
     :param df_conus_msa_basic_info:
-    :param data_flag:
-    :param isp_folder:
     :param array_target_year:
+    :param flag_adjust: flag to indicate whether to use the adjusted IS area
     :return:
     """
 
-    if data_flag == 'conus_isp':
-        array_isp_year = np.arange(1985, 2023, 1)
-    elif data_flag == 'annual_nlcd':
-        array_isp_year = np.arange(1985, 2024, 1)
+    array_isp_year = np.arange(1988, 2021, 1)
+
+    filename_extract_msa_is_area = join(rootpath, 'results', 'isp_change_stats',
+                                        'msa_level', 'msa_m1_is_area_change_adjust_1988_2020.csv')
+    df_msa_is_change = pd.read_csv(filename_extract_msa_is_area)
+
+    if flag_adjust:
+        column_year_1 = 'is_area_year_1_adjust'
+        column_year_2 = 'is_area_year_2_adjust'
     else:
-        raise ValueError('The data_flag is not correct')
+        column_year_1 = 'is_area_year_1'
+        column_year_2 = 'is_area_year_2'
 
     array_is_pct = np.zeros((len(df_conus_msa_basic_info), len(array_isp_year)))
     array_is_area = np.zeros((len(df_conus_msa_basic_info), len(array_isp_year)))
 
-    if flag_adjust is False:
-        # read the map-based IS area
-        filename_extract_county_is_area = join(rootpath, 'results', 'isp_change_stats', 'msa_level', data_flag,
-                                               f'msa_isp_stats_{isp_folder}.csv')
-        df_msa_isp_annual_change = pd.read_csv(filename_extract_county_is_area)
+    array_cbsafp_csv = df_msa_is_change['CBSAFP'].astype(float).astype(int).values
 
-        for i_obj in range(0, len(df_conus_msa_basic_info)):
-            # use CBSAFP column to match
-            string_geofips = int(df_conus_msa_basic_info['CBSAFP'].values[i_obj])
-            msa_name = df_conus_msa_basic_info['NAME'].values[i_obj]
+    for i_obj in range(0, len(df_conus_msa_basic_info)):
+        string_geofips = int(float(df_conus_msa_basic_info['CBSAFP'].values[i_obj]))
+        msa_name = df_conus_msa_basic_info['NAME'].values[i_obj]
 
-            mask_match = df_msa_isp_annual_change['CBSAFP'].values == string_geofips
-            assert np.count_nonzero(mask_match) == 1, f'no match for {string_geofips} {msa_name}'
+        mask_match = array_cbsafp_csv == string_geofips
+        assert np.count_nonzero(mask_match) == len(array_isp_year) - 1, \
+            f'no match for {string_geofips} {msa_name}'
 
-            array_is_pct[i_obj, :] = df_msa_isp_annual_change[mask_match].iloc[0, 9:9 + len(array_isp_year)].values
-            array_is_area[i_obj, :] = df_msa_isp_annual_change[mask_match].iloc[0, 10 + len(array_isp_year):].values
+        df_msa_single = df_msa_is_change[mask_match].sort_values('year_1')
+        total_area = df_msa_single['total_area'].values[0]
 
-    else:
-        ##
-        filename_extract_msa_is_area = join(rootpath, 'results', 'isp_change_stats', 'msa_level', data_flag,
-                                            f'conus_msa_is_stats_adjust_{isp_folder}.gpkg')
-        df_msa_isp_annual_change = gpd.read_file(filename_extract_msa_is_area)
-
-        # drop the geometry column
-        df_msa_isp_annual_change = pd.DataFrame(df_msa_isp_annual_change.drop(columns=['geometry', 'total_area']))
-
-        for i_obj in range(0, len(df_conus_msa_basic_info)):
-
-            string_geofips = df_conus_msa_basic_info['CBSAFP'].values[i_obj]
-            msa_name = df_conus_msa_basic_info['NAME'].values[i_obj]
-
-            mask_match = df_msa_isp_annual_change['CBSAFP'].values == string_geofips
-            assert np.count_nonzero(mask_match) == 1, f'no match for {string_geofips} {msa_name}'
-
-            for i_year in range(0, len(array_isp_year)):
-                array_is_pct[i_obj, i_year] = df_msa_isp_annual_change[mask_match][f'is_pct_{array_isp_year[i_year]}'].values[0]
-                array_is_area[i_obj, i_year] = df_msa_isp_annual_change[mask_match][f'is_area_{array_isp_year[i_year]}'].values[0]
-
-        array_is_area = array_is_area / 1e6     # convert from m2 to km2
+        # convert from m2 to km2
+        array_is_area[i_obj, :-1] = df_msa_single[column_year_1].values / 1e6
+        array_is_area[i_obj, -1] = df_msa_single[column_year_2].values[-1] / 1e6
+        array_is_pct[i_obj, :] = array_is_area[i_obj, :] / (total_area / 1e6) * 100.0
 
     if array_target_year is not None:
         array_return_year = array_isp_year[np.isin(array_isp_year, array_target_year)]
@@ -369,13 +348,11 @@ def extract_msa_population(df_conus_msa_basic_info, df_msa_pop, array_target_yea
     return (array_return_year, array_return_pop)
 
 
-def prepare_ard_msa_is_gdp_population(path_urban_pulse, data_flag, isp_folder, array_target_year,
+def prepare_ard_msa_is_gdp_population(path_urban_pulse, array_target_year,
                                       flag_adjust=False):
     """
         prepare the annual MSA IS, GDP, and population data for analysis
         :param path_urban_pulse:
-        :param data_flag:
-        :param isp_folder:
         :param array_target_year:
         :return:
     """
@@ -406,8 +383,6 @@ def prepare_ard_msa_is_gdp_population(path_urban_pulse, data_flag, isp_folder, a
     (array_return_year,
      array_is_area,
      array_is_pct) = read_msa_is_area(df_msa_basic_info,
-                                      data_flag,
-                                      isp_folder,
                                       array_target_year=array_target_year,
                                       flag_adjust=flag_adjust)
 

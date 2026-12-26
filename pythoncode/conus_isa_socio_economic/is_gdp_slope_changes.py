@@ -289,10 +289,6 @@ if __name__ =='__main__':
     flag_adjust = True
     print(f'Adjust IS flag: {flag_adjust}')
 
-    # define the data flag and ISP folder, Annual NLCD ISP ranges from 1985 to 2023, CONUS ISP ranges from 1988 to 2020
-    data_flag = 'conus_isp'  # 'conus_isp' or 'annual_nlcd'
-    isp_folder = 'individual_year_tile_post_processing_binary_is_ndvi015_sm'
-
     array_target_year_state = np.arange(1997, 2021)
     array_target_year_msa = np.arange(2001, 2021)
 
@@ -302,8 +298,6 @@ if __name__ =='__main__':
      array_real_gdp_state,
      array_nominal_gdp_state,
      array_pop_state) = prepare_ard_state_is_gdp_population(path_urban_pulse,
-                                                            data_flag,
-                                                            isp_folder,
                                                             array_target_year_state,
                                                             flag_adjust=flag_adjust)
 
@@ -316,8 +310,6 @@ if __name__ =='__main__':
      array_real_gdp_msa,
      array_nominal_gdp_msa,
      array_pop_msa) = prepare_ard_msa_is_gdp_population(path_urban_pulse,
-                                                        data_flag,
-                                                        isp_folder,
                                                         array_target_year_msa,
                                                         flag_adjust=flag_adjust)
 

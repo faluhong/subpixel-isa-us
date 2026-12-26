@@ -1,0 +1,11 @@
+https://www.census.gov/geographies/reference-files/time-series/geo/centers-population.2020.html
+access date: 2026-10-19
+
+
+US / CONUS population 
+https://www.census.gov/geographies/reference-files/time-series/geo/centers-population/united-states.html
+access date: 2026-10-19
+
+
+
+https://www.census.gov/library/visualizations/2020/geo/geographic-center-2020.html

@@ -24,7 +24,7 @@ path_pythoncode = os.path.join(rootpath, 'pythoncode')
 sys.path.append(path_pythoncode)
 
 
-from pythoncode.accurace_assessment.conus_is_pct_accuracy_unbias import (get_ns_is_weight,
+from accuracy_assessment.conus_is_pct_accuracy_unbias import (get_ns_is_weight,
                                                                          prepare_evaluation_ard_data,
                                                                          calculate_unbias_accuracy)
 
@@ -157,14 +157,9 @@ if __name__ == '__main__':
     array_conus_isp = array_conus_isp_sum[0, :]
 
     # get the weight of different stratum
-    data_flag = 'conus_isp'
-    isp_folder = 'individual_year_tile_post_processing_binary_is_ndvi015_sm'
-
     array_target_year = np.arange(2010, 2021)
 
-    (weight_ns_mean, weight_is_mean) = get_ns_is_weight(data_flag=data_flag,
-                                                        isp_folder=isp_folder,
-                                                        array_target_year=array_target_year)
+    (weight_ns_mean, weight_is_mean) = get_ns_is_weight(array_target_year=array_target_year)
 
     ##
     (bias_weight, mae_weight, rmse_weight) = calculate_unbias_accuracy(array_conus_isp,
@@ -176,7 +171,7 @@ if __name__ == '__main__':
     print(f'bias_weight: {bias_weight}, mae_weight: {mae_weight}, rmse_weight: {rmse_weight}')
 
     ## bootstrapping strategy #1
-    bootstrapping_times = 100
+    bootstrapping_times = 10000
     # bootstrapping_size = 20   # the number of sample blocks for each bootstrapping
 
     for bootstrapping_size in [20]:

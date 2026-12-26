@@ -4,9 +4,9 @@
 
 import numpy as np
 import os
-from os.path import join, exists
+from os.path import join
 import sys
-from osgeo import gdal, gdal_array, gdalconst
+import pandas as pd
 
 pwd = os.getcwd()
 rootpath = os.path.abspath(os.path.join(pwd, '../..'))
@@ -17,35 +17,53 @@ from pythoncode.conus_isa_analysis.utils_plot_is_area import (manuscript_is_area
 from pythoncode.conus_isa_financial_crisis_resilience.utils_print_red_rec import (print_is_reduction_recovery,
                                                                                   print_adjust_is_area_change_stats)
 
-from pythoncode.accurace_assessment.is_change_adjustment_reg import (get_weight_regression_results,
-                                                                     get_conus_is_change_summary_data,
-                                                                     generate_adjusted_conus_is_change_dataframe)
+from accuracy_assessment.utils_is_change_adjustment_reg import (get_weight_regression_results,
+                                                                cal_isp_reg_confidence_interval,
+                                                                generate_adjusted_conus_is_change_dataframe,
+                                                                )
+
+def get_conus_is_change_summary_data(conus_stats_folder, array_year_plot):
+    """
+        read the map-based CONUS IS pct and IS change stats
+        :param conus_stats_folder: folder of the CONUS histogram stacks and the
+                                   IS change summary CSV
+                                   (results/isp_change_stats/conus_level)
+        :param array_year_plot:
+        :return:
+    """
+
+    # load the change information from 1988 to 2020
+    img_sum_isp_change_stats_conus = np.load(join(conus_stats_folder, 'conus_sum_isp_change_stats.npy'))
+    img_sum_isp_change_stats_diag_zero_conus = np.load(join(conus_stats_folder, 'conus_sum_isp_change_stats_diag_zero.npy'))
+    df_is_change_sum_conus = pd.read_csv(join(conus_stats_folder, 'conus_is_area_change_adjust_1988_2020.csv'))
+
+    # adjust to the years to be plotted
+    df_is_change_sum_conus_plot = df_is_change_sum_conus[np.isin(df_is_change_sum_conus['year_1'].values, (array_year_plot[0:-1]))].copy()
+
+    img_sum_isp_change_stats_conus_plot = img_sum_isp_change_stats_conus[np.isin(df_is_change_sum_conus['year_1'].values, (array_year_plot[0:-1])), :, :]
+    img_sum_isp_change_stats_diag_zero_conus_plot = img_sum_isp_change_stats_diag_zero_conus[np.isin(df_is_change_sum_conus['year_1'].values, (array_year_plot[0:-1])), :, :]
+
+    return (df_is_change_sum_conus_plot,
+            img_sum_isp_change_stats_conus_plot,
+            img_sum_isp_change_stats_diag_zero_conus_plot,)
 
 
-# def main():
 if __name__ =='__main__':
 
-    ##
-    data_flag = 'conus_isp'   # 'conus_isp' or 'annual_nlcd'
-
-    isp_folder = 'individual_year_tile_post_processing_binary_is_ndvi015_sm'
     title = 'CONUS ISP'
 
-    output_folder = join(rootpath, 'results', 'isp_change_stats', 'conus_summary', data_flag, isp_folder)
+    conus_stats_folder = join(rootpath, 'results', 'isp_change_stats', 'conus_level')
 
+    print(title)
 
-
-    print(data_flag, isp_folder, title)
-
-    ##
     # define the time period for the plot
     array_year_plot = np.arange(1988, 2021, 1)
 
-    (x, y, results) = get_weight_regression_results(data_flag=data_flag, isp_folder=isp_folder)
+    (x, y, results) = get_weight_regression_results()
 
     (df_is_change_sum_conus_plot,
      img_sum_isp_change_stats_conus_plot,
-     img_sum_isp_change_stats_diag_zero_conus_plot,) = get_conus_is_change_summary_data(output_folder=output_folder,
+     img_sum_isp_change_stats_diag_zero_conus_plot,) = get_conus_is_change_summary_data(conus_stats_folder=conus_stats_folder,
                                                                                         array_year_plot=array_year_plot)
 
     df_is_change_sum_conus_plot_adjust = generate_adjusted_conus_is_change_dataframe(df_is_change_sum_conus_plot,
@@ -104,15 +122,3 @@ if __name__ =='__main__':
                             fill_alpha=0.3,
                             flag_focus_on_growth_types=True,
                             )
-
-
-
-
-
-
-
-
-
-
-
-

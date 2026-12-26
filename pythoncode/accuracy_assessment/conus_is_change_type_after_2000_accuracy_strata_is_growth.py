@@ -19,15 +19,15 @@ rootpath = os.path.abspath(os.path.join(pwd, '../..'))
 path_pythoncode = join(rootpath, 'pythoncode')
 sys.path.append(path_pythoncode)
 
-from pythoncode.accurace_assessment.utils_good_practice_accuracy_assessment import (plot_df_confusion,
+from accuracy_assessment.utils_good_practice_accuracy_assessment import (plot_df_confusion,
                                                                                     get_adjusted_area_and_margin_of_error,)
 
-from pythoncode.accurace_assessment.utils_conus_is_pct_change_type_assessment import (get_weight_for_whole_conus_is_change_type, )
+from accuracy_assessment.utils_conus_is_pct_change_type_assessment import (get_weight_for_whole_conus_is_change_type, )
 
-from pythoncode.accurace_assessment.conus_is_change_type_after_2000_accuracy import (get_map_reference_label_based_on_match_flag,
+from accuracy_assessment.conus_is_change_type_after_2000_accuracy import (get_map_reference_label_based_on_match_flag,
                                                                                      prepare_interpretation_dataframe)
 
-from pythoncode.accurace_assessment.conus_is_change_type_after_2000_accuracy_strata_is_change import report_strata_change_accuracy
+from accuracy_assessment.conus_is_change_type_after_2000_accuracy_strata_is_change import report_strata_change_accuracy
 
 
 def merge_stratum_in_sample_focus_on_is_expansion_intensification(array_sample, dict_is_change_type_merge):

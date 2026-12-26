@@ -23,10 +23,6 @@ if __name__ =='__main__':
 
     path_urban_pulse = join(rootpath, 'data', 'socio_economic')
 
-    # define the data flag and ISP folder, Annual NLCD ISP ranges from 1985 to 2023, CONUS ISP ranges from 1988 to 2020
-    data_flag = 'conus_isp'  # 'conus_isp' or 'annual_nlcd'
-    isp_folder = 'individual_year_tile_post_processing_binary_is_ndvi015_sm'
-
     modify_target = 'msa'
 
     # define target years, GDP starts from 2001
@@ -38,8 +34,6 @@ if __name__ =='__main__':
      array_real_gdp_msa,
      array_nominal_gdp_msa,
      array_pop_msa) = prepare_ard_msa_is_gdp_population(path_urban_pulse,
-                                                    data_flag,
-                                                    isp_folder,
                                                     array_target_year_msa)
 
     # sort the state by the name alphabetically
