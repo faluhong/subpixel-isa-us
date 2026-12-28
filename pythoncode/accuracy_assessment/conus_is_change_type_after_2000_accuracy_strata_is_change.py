@@ -113,7 +113,7 @@ def report_strata_change_accuracy(array_ori_strata,
                                                                                               array_reference=df_sample['ref_class'].values,
                                                                                               array_count_original_stratum=list_count_original_stata,
                                                                                               stratum_count_original=len(list_count_original_stata),
-                                                                                              stratum_count_new=len(list_count_original_stata))
+                                                                                              stratum_count_new=len(dict_is_change_type_merge))
 
     df_err_adjust_strata_change = get_area_corrected_df_after_strata_change(array_count_actual_pixel_after_strata_change,
                                                                             strata_change_val,
@@ -197,12 +197,25 @@ if __name__ == '__main__':
     df_err_adjust_strata_change['weight'] = np.nan
     df_err_adjust_strata_change.iloc[0: len(array_weight_merge), -1] = array_weight_merge
 
+    # The variance of the adjusted area (Eq. 10 of Olofsson et al., 2014) must be evaluated over the original
+    # sampling strata (the 7 map strata), not over the merged classes, because the merged classes are not
+    # SRS strata: the original strata merged into the new classes have very different sampling intensities.
+    # sample count matrix: original sampling stratum (7) x adjusted reference class (2)
+    array_strata_sample = np.asarray(df_sample['strata']).astype(int)
+    array_reference_sample = np.asarray(df_sample['ref_class']).astype(int)
+    array_count_ref_strata = np.zeros((len(array_count), len(dict_is_change_type_merge)), dtype=float)
+    for s in range(0, len(array_count)):
+        for k in range(0, len(dict_is_change_type_merge)):
+            array_count_ref_strata[s, k] = np.count_nonzero((array_strata_sample == s + 1) & (array_reference_sample == k + 1))
+
     (array_mapped_area,
      array_adjusted_area,
      stand_error_area) = get_adjusted_area_and_margin_of_error(data=df_confusion_lc.values,
                                                                df_err_adjust=df_err_adjust_strata_change,
                                                                array_count=array_count_merge,
-                                                               confidence_interval=1.96)
+                                                               confidence_interval=1.96,
+                                                               array_count_strata=array_count_ref_strata,
+                                                               array_count_ori_strata=array_count)
 
     # print area, noted that this is pixel count based area
     # np.set_printoptions(suppress=True)

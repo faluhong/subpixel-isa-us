@@ -45,7 +45,7 @@ The _**pythoncode**_ folder contains the main code for data processing, analysis
 
 The _**results**_ folder contains the statistical results supporting the accuracy assessment and ISA change analyses:
 - **_accuracy_assessment_**: Reference sample interpretation and accuracy assessment results for %ISA (pre-2000 and post-2000) and IS change detection, including bootstrapping-based uncertainty estimates
-- **_is_centroid_**: Annual IS centroid locations at CONUS, state and MSA levels
+- **_is_centroid_**: Annual IS centroid locations at CONUS and state levels
 - **_isp_change_stats_**: Aggregation results of IS area change statistics at CONUS, state (49 states) and MSA (377 MSAs, M1 only) levels for 1988-2020 (32 annual pairs). These statistics are aggregated from pixel-level IS change analysis and bias-adjusted with weighted regression, providing IS area, counts and areas of six change types (stable natural, stable IS, expansion, intensification, decline and reversal), and 95% confidence intervals
   - **_conus_level_**: CONUS-level adjusted statistics, change type counts and histogram summary arrays
   - **_state_level_**: State-level adjusted statistics (CSV)
