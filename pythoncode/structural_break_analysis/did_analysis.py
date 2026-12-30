@@ -7,7 +7,7 @@ R1 revision, using the local data:
                    data/census/Freddie_Mac_House_Price_Index/fmhpi_master_file.csv
   - IS growth    : "adjusted area" of impervious surface (m^2 -> km^2/yr), from
                    results/isp_change_stats/state_level/
-                   state_is_area_change_adjust_1988_2020.csv
+                   state_is_area_change_adjust_cluster_1988_2020.csv
 
 Reference implementation (for the port):
   - R1_update/analysis2/b1_did.py          (exposure construction + pooled DiD)
@@ -41,7 +41,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 STATE_IS_AREA_CSV = (
     ROOT / "results" / "isp_change_stats" / "state_level"
-    / "state_is_area_change_adjust_1988_2020.csv"
+    / "state_is_area_change_adjust_cluster_1988_2020.csv"
 )
 FMHPI_MASTER_CSV = (
     ROOT / "data" / "census" / "Freddie_Mac_House_Price_Index" / "fmhpi_master_file.csv"

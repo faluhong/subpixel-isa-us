@@ -16,7 +16,7 @@ are kept self-contained here.
 
 Data
 ----
-    results/isp_change_stats/conus_level/conus_is_area_change_adjust_1988_2020.csv
+    results/isp_change_stats/conus_level/conus_is_area_change_adjust_cluster_1988_2020.csv
 """
 
 from pathlib import Path
@@ -51,7 +51,7 @@ BOOT_SEED = 1
 # Project root (the 'code_for_publication' folder) and input data
 ROOT = Path(__file__).resolve().parents[2]
 DATA_FILE = (ROOT / 'results' / 'isp_change_stats' / 'conus_level'
-             / 'conus_is_area_change_adjust_1988_2020.csv')
+             / 'conus_is_area_change_adjust_cluster_1988_2020.csv')
 
 
 def design(k, n, model='mean'):

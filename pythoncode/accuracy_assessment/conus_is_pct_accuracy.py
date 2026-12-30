@@ -15,7 +15,7 @@ import geopandas as gpd
 import matplotlib.pyplot as plt
 
 pwd = os.getcwd()
-rootpath = os.path.abspath(os.path.join(pwd, '../..'))
+rootpath = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../..'))
 path_pythoncode = os.path.join(rootpath, 'pythoncode')
 sys.path.append(path_pythoncode)
 

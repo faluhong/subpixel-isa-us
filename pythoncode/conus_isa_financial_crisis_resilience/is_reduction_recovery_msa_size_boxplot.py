@@ -8,7 +8,7 @@
     into one self-contained script that only needs the data shipped in this
     repository (no external project modules, no geopackage input):
 
-      results/isp_change_stats/msa_level/msa_m1_is_area_change_adjust_1988_2020.csv
+      results/isp_change_stats/msa_level/msa_m1_is_area_change_adjust_cluster_1988_2020.csv
       data/socio_economic/MSA_level/MSA_population.csv
 
     IS reduction / recovery rates (per MSA, from the annual IS area series):
@@ -52,7 +52,7 @@ import statsmodels.formula.api as smf
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 MSA_IS_CHANGE_CSV = (PROJECT_ROOT / 'results' / 'isp_change_stats' / 'msa_level'
-                     / 'msa_m1_is_area_change_adjust_1988_2020.csv')
+                     / 'msa_m1_is_area_change_adjust_cluster_1988_2020.csv')
 MSA_POPULATION_CSV = (PROJECT_ROOT / 'data' / 'socio_economic' / 'MSA_level'
                       / 'MSA_population.csv')
 

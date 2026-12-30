@@ -5,11 +5,11 @@
     is_fc_redunction_recovery_scatterplot_msa_bivariate.py and is self-contained
     with the data shipped in this repository (no external project modules needed):
 
-      results/isp_change_stats/msa_level/msa_m1_is_area_change_adjust_1988_2020.csv
+      results/isp_change_stats/msa_level/msa_m1_is_area_change_adjust_cluster_1988_2020.csv
       data/socio_economic/MSA_level/MSA_population.csv
 
     Outputs:
-      results/isp_change_stats/msa_level/msa_m1_is_area_change_adjust_1988_2020_typology.xlsx
+      results/isp_change_stats/msa_level/msa_m1_is_area_change_adjust_cluster_1988_2020_typology.xlsx
 
     The bivariate scatterplot is displayed with plt.show() (not saved to disk).
 
@@ -40,12 +40,12 @@ from adjustText import adjust_text
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 MSA_IS_CHANGE_CSV = (PROJECT_ROOT / 'results' / 'isp_change_stats' / 'msa_level'
-                     / 'msa_m1_is_area_change_adjust_1988_2020.csv')
+                     / 'msa_m1_is_area_change_adjust_cluster_1988_2020.csv')
 MSA_POPULATION_CSV = (PROJECT_ROOT / 'data' / 'socio_economic' / 'MSA_level'
                       / 'MSA_population.csv')
 
 OUTPUT_TYPOLOGY_XLSX = (PROJECT_ROOT / 'results' / 'isp_change_stats' / 'msa_level'
-                        / 'msa_m1_is_area_change_adjust_1988_2020_typology.xlsx')
+                        / 'msa_m1_is_area_change_adjust_cluster_1988_2020_typology.xlsx')
 
 PRE_CRISIS_GROWTH_COLUMN = 'Pre-crisis growth (km² yr−1)'
 

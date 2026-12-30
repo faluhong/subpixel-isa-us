@@ -1,39 +1,41 @@
 """
-did_analysis_part2.py — Supplementary Fig. S17, panel (c): robustness & placebo forest plot.
+did_analysis_part2.py — Extended Data Fig. 3, panel (e): robustness & placebo forest plot.
 
-The remaining nine specs are grouped into five clearly separated sections:
+The eleven specs are grouped into five clearly separated sections:
 
-    GROUP 1 — benchmark, weighting, division FE, baseline
+    GROUP 1 — benchmark, weighting, division FE, baseline, sample restriction
         1. Main estimate (48 states)
         2. Weighted by state size (1990s IS growth)
         3. Within census divisions (9 divisions x year FE)
         4. 1989-2000 baseline (pre-window shifted before the bubble)
+        5. Without AZ, CA, FL and NV         [bubble-epicentre states excluded]
 
     GROUP 2 — state-specific linear trends
-        5. State trends (2001-2007)            [cross-sectional DiD after detrending]
+        6. State trends (2001-2007)          [cross-sectional DiD after detrending]
+        7. State trends (1989-2020)          [panel DiD, trends fitted over 1989-2020]
 
     GROUP 3 — metropolitan-area replication
-        6. MSA-level replication                [MSA IS area CSV]
+        8. MSA-level replication             [MSA IS area CSV]
 
     GROUP 4 — demand-side controls
-        7. With demand controls                 [SAINC1 population CSV]
+        9. With demand controls              [SAINC1 population CSV]
 
     GROUP 5 — placebo tests
-        8. Placebo: 1990s run-up
-        9. Placebo: break in 2004
+       10. Placebo: 1990s run-up
+       11. Placebo: break in 2004
 
 Data sources:
   - State IS growth  : adjusted IS area (m^2 -> km^2/yr), 48 CONUS states, 1989-2020.
   - House prices     : Freddie Mac FMHPI (seasonally adjusted index) -> run-up exposure.
   - MSA IS growth    : results/isp_change_stats/msa_level/
-                       msa_m1_is_area_change_adjust_1988_2020.csv (adjusted IS area
+                       msa_m1_is_area_change_adjust_cluster_1988_2020.csv (adjusted IS area
                        -> km^2/yr).
   - Population       : data/socio_economic/state_level/SAINC/
                        SAINC1__ALL_AREAS_1929_2023.csv (LineCode 2, "Population").
 
 Outputs:
-  - Console summary (every computed spec + intermediate checks).
-  - Forest plot of the nine selected specs shown on screen via ``plt.show()``.
+  - Console summary (every computed spec: coefficient, SE, two-sided P, n).
+  - Forest plot of the eleven selected specs shown on screen via ``plt.show()``.
     Nothing is written to disk: no CSV tables and no figure files.
 """
 
@@ -48,6 +50,7 @@ import numpy as np
 import pandas as pd
 import statsmodels.api as sm
 import statsmodels.formula.api as smf
+from scipy import stats
 
 # Reuse the validated data loaders from did_analysis.py (same directory).
 from did_analysis import (
@@ -66,7 +69,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 MSA_IS_AREA_CSV = (
     ROOT / "results" / "isp_change_stats" / "msa_level"
-    / "msa_m1_is_area_change_adjust_1988_2020.csv"
+    / "msa_m1_is_area_change_adjust_cluster_1988_2020.csv"
 )
 SAINC1_POPULATION_CSV = (
     ROOT / "data" / "socio_economic" / "state_level" / "SAINC"
@@ -198,6 +201,13 @@ def standardize(series):
     return (series - series.mean()) / series.std()
 
 
+def two_sided_p(coef, se, df):
+    """Two-sided p-value for ``coef / se`` from a t distribution with ``df`` degrees
+    of freedom (df = n_clusters - 1 for the state-clustered specs, matching the
+    P-values printed by zhe_checks_v8.py)."""
+    return float(2.0 * stats.t.sf(np.abs(coef / se), df))
+
+
 def build_panel(annual_is_growth_by_state, exposure, outcome="log",
                 exposure_column=EXPOSURE_BOOM, first_year=2001):
     """Build the state-year panel used by the panel DiD specs.
@@ -296,6 +306,64 @@ def estimate_two_way_did(outcome_by_year, exposure_z, sample_weight=None,
     return coefficient, clustered_se
 
 
+def estimate_two_way_did_with_state_trends(outcome_by_year, exposure_z,
+                                           post_year=POST_CRISIS_YEAR):
+    """Two-way FE DiD with state-specific linear trends. Port of ``did(..., trend=True)``
+    in zhe_checks_v8.py.
+
+    The outcome and the treatment (exposure x post-2008) are both residualised on the
+    full set of state FE, year FE and state-specific linear trends
+    (``state x (year - post_year)``) by Frisch-Waugh-Lovell, and the coefficient is the
+    ratio of their inner products. Standard errors are clustered by state with the
+    G / (G - 1) correction, as in ``estimate_two_way_did``.
+
+    Returns
+    -------
+    (coefficient, standard_error) : both in log units on ``exposure_z``.
+    """
+    state_codes = outcome_by_year.index
+    years = outcome_by_year.columns.values.astype(float)
+    n_states, n_years = outcome_by_year.shape
+    post_indicator = (years >= post_year).astype(float)
+
+    # Long-format vectors (state-major, matching the row-wise reshape of the table).
+    state_ids = np.repeat(np.arange(n_states), n_years)
+    year_ids = np.tile(np.arange(n_years), n_states)
+    year_values = np.tile(years, n_states)
+    outcome_long = outcome_by_year.values.reshape(-1)
+    treatment_long = (
+        np.repeat(exposure_z.loc[state_codes].values, n_years)
+        * np.tile(post_indicator, n_states)
+    )
+
+    # Design: state dummies, year dummies and one linear trend per state.
+    state_dummies = np.eye(n_states)[state_ids]
+    design = np.column_stack([
+        state_dummies,
+        np.eye(n_years)[year_ids],
+        state_dummies * (year_values - post_year)[:, None],
+    ])
+
+    # Orthonormal basis of the design's column space (SVD drops the collinear columns).
+    basis, singular_values, _ = np.linalg.svd(design, full_matrices=False)
+    basis = basis[:, singular_values > 1e-8 * singular_values[0]]
+
+    def residualise(vector):
+        return vector - basis @ (basis.T @ vector)
+
+    treatment_res = residualise(treatment_long)
+    outcome_res = residualise(outcome_long)
+
+    coefficient = treatment_res @ outcome_res / (treatment_res @ treatment_res)
+    residuals = outcome_res - coefficient * treatment_res
+    state_scores = pd.Series(treatment_res * residuals).groupby(state_ids).sum()
+    clustered_se = (
+        np.sqrt((state_scores ** 2).sum() * n_states / (n_states - 1))
+        / (treatment_res @ treatment_res)
+    )
+    return coefficient, clustered_se
+
+
 def estimate_cross_sectional_did(post_minus_pre_change, exposure_z):
     """Cross-sectional two-period DiD: regress the state's post-minus-pre change in log
     IS growth on the exposure (HC1 robust SE). Port of ``did_cs()`` in d4_trend_msa.py.
@@ -312,23 +380,26 @@ def estimate_cross_sectional_did(post_minus_pre_change, exposure_z):
 # SECTION 3 — GROUP 1: benchmark, weighting, division FE, baseline
 # ============================================================================ #
 def run_group1(annual_is_growth_by_state, exposure, battery):
-    """Main estimate and the three specification-swap robustness checks."""
+    """Main estimate and the four specification-swap robustness checks."""
 
     # 1. Main estimate (48 states, log growth, post = year >= 2008) ----------
     outcome_by_year, exposure_z, state_weight = build_panel(annual_is_growth_by_state, exposure)
     coef, se = estimate_two_way_did(outcome_by_year, exposure_z)
     battery.append(dict(spec="Main estimate (48 states)", coef=100 * coef, se=100 * se,
+                        p=two_sided_p(coef, se, len(outcome_by_year) - 1),
                         n=len(outcome_by_year), in_forest=True, placebo=False))
 
     # 2. Weighted by state size (1990s IS growth) ----------------------------
     coef, se = estimate_two_way_did(outcome_by_year, exposure_z, sample_weight=state_weight)
     battery.append(dict(spec="Weighted by state size (1990s IS growth)", coef=100 * coef,
-                        se=100 * se, n=len(outcome_by_year), in_forest=True, placebo=False))
+                        se=100 * se, p=two_sided_p(coef, se, len(outcome_by_year) - 1),
+                        n=len(outcome_by_year), in_forest=True, placebo=False))
 
     # 3. Within census divisions (9 divisions x year FE) FE: Fixed Effect ---------------------
     coef, se = estimate_two_way_did(outcome_by_year, exposure_z, group_by_state=DIVISION_BY_STATE)
     battery.append(dict(spec="Within census divisions (9 divisions x year FE)",
-                        coef=100 * coef, se=100 * se, n=len(outcome_by_year),
+                        coef=100 * coef, se=100 * se,
+                        p=two_sided_p(coef, se, len(outcome_by_year) - 1), n=len(outcome_by_year),
                         in_forest=True, placebo=False))
 
     # 4. 1989-2000 baseline (pre-window shifted before the bubble) -----------
@@ -341,7 +412,21 @@ def run_group1(annual_is_growth_by_state, exposure, battery):
     ]
     coef, se = estimate_two_way_did(outcome_shifted, exposure_z_full)
     battery.append(dict(spec="1989-2000 baseline", coef=100 * coef, se=100 * se,
+                        p=two_sided_p(coef, se, len(outcome_shifted) - 1),
                         n=len(outcome_shifted), in_forest=True, placebo=False))
+
+    # 5. Without Arizona, California, Florida and Nevada ----------------------
+    # These four states had the largest boom-bust swings. Drop them to check that the
+    # estimate is not driven by them; the exposure is still standardised over all 48
+    # states (as in the reference zhe_checks_v8.py).
+    states_without_bubble_epicentres = annual_is_growth_by_state.drop(
+        index=["AZ", "CA", "FL", "NV"]
+    )
+    outcome_no4, exposure_z_no4, _ = build_panel(states_without_bubble_epicentres, exposure)
+    coef, se = estimate_two_way_did(outcome_no4, exposure_z_no4)
+    battery.append(dict(spec="Without AZ, CA, FL and NV (44 states)", coef=100 * coef,
+                        se=100 * se, p=two_sided_p(coef, se, len(outcome_no4) - 1),
+                        n=len(outcome_no4), in_forest=True, placebo=False))
 
 
 # ============================================================================ #
@@ -373,7 +458,21 @@ def run_group2(annual_is_growth_by_state, exposure, battery):
     exposure_z = standardize(exposure[EXPOSURE_BOOM])
     coef, se = estimate_cross_sectional_did(post_minus_pre, exposure_z)
     battery.append(dict(spec="State trends (2001-2007)", coef=100 * coef, se=100 * se,
+                        p=two_sided_p(coef, se, len(post_minus_pre) - 2),
                         n=len(post_minus_pre), in_forest=True, placebo=False))
+
+    # State-specific linear trends fitted over the full 1989-2020 window ---------
+    # Panel version: keep 1989-2020, partial out state FE, year FE and a separate
+    # linear trend per state (estimated over all 32 years, not just the pre-crisis
+    # years), and read off the post-2008 exposure coefficient.
+    log_growth_full = np.log(
+        annual_is_growth_by_state.loc[:, FIRST_GROWTH_YEAR:LAST_GROWTH_YEAR]
+    )
+    exposure_z_full = standardize(exposure[EXPOSURE_BOOM])
+    coef, se = estimate_two_way_did_with_state_trends(log_growth_full, exposure_z_full)
+    battery.append(dict(spec="State trends (1989-2020)", coef=100 * coef, se=100 * se,
+                        p=two_sided_p(coef, se, len(log_growth_full) - 1),
+                        n=len(log_growth_full), in_forest=True, placebo=False))
 
 
 # ============================================================================ #
@@ -406,12 +505,16 @@ def run_group3(annual_is_growth_by_state, exposure, msa_is_growth, battery):
 
     formula = "log_growth ~ runup_z_post + C(msa) + C(year)"
 
+    n_state_clusters = panel["state"].nunique()
+
     unweighted = smf.ols(formula, panel).fit(
         cov_type="cluster", cov_kwds={"groups": panel["state"]}
     )
     battery.append(dict(spec="MSA replication (unweighted)", coef=100 * unweighted.params["runup_z_post"],
-                        se=100 * unweighted.bse["runup_z_post"], n=panel["msa"].nunique(),
-                        in_forest=True, placebo=False))
+                        se=100 * unweighted.bse["runup_z_post"],
+                        p=two_sided_p(unweighted.params["runup_z_post"],
+                                      unweighted.bse["runup_z_post"], n_state_clusters - 1),
+                        n=panel["msa"].nunique(), in_forest=True, placebo=False))
 
     panel["weight"] = panel["msa"].map(msa_is_growth.loc[:, 2001:2007].mean(axis=1))
     weighted = smf.wls(formula, panel, weights=panel["weight"]).fit(
@@ -419,8 +522,10 @@ def run_group3(annual_is_growth_by_state, exposure, msa_is_growth, battery):
     )
     battery.append(dict(spec="MSA replication (weighted by pre-crisis IS growth)",
                         coef=100 * weighted.params["runup_z_post"],
-                        se=100 * weighted.bse["runup_z_post"], n=panel["msa"].nunique(),
-                        in_forest=False, placebo=False))
+                        se=100 * weighted.bse["runup_z_post"],
+                        p=two_sided_p(weighted.params["runup_z_post"],
+                                      weighted.bse["runup_z_post"], n_state_clusters - 1),
+                        n=panel["msa"].nunique(), in_forest=False, placebo=False))
 
 
 # ============================================================================ #
@@ -467,6 +572,7 @@ def run_group4(annual_is_growth_by_state, exposure, state_population, battery):
             "runup_z_post + own_is_boom_post + pop_growth_1990_2000_post + pop_growth_2000_2007_post"
         ),
     }
+    n_state_clusters = panel["state"].nunique()
     for label, rhs in control_specs.items():
         model = smf.ols(f"log_growth ~ {rhs} + C(state) + C(year)", panel).fit(
             cov_type="cluster", cov_kwds={"groups": panel["state"]}
@@ -474,7 +580,9 @@ def run_group4(annual_is_growth_by_state, exposure, state_population, battery):
         in_forest = label == "Demand controls: all (mean reversion + population)"
         battery.append(dict(spec=label, coef=100 * model.params["runup_z_post"],
                             se=100 * model.bse["runup_z_post"],
-                            n=panel["state"].nunique(), in_forest=in_forest, placebo=False))
+                            p=two_sided_p(model.params["runup_z_post"],
+                                          model.bse["runup_z_post"], n_state_clusters - 1),
+                            n=n_state_clusters, in_forest=in_forest, placebo=False))
 
 
 # ============================================================================ #
@@ -489,6 +597,7 @@ def run_group5(annual_is_growth_by_state, exposure, battery):
     )
     coef, se = estimate_two_way_did(outcome_by_year, exposure_z_1990s)
     battery.append(dict(spec="Placebo: 1990s run-up", coef=100 * coef, se=100 * se,
+                        p=two_sided_p(coef, se, len(outcome_by_year) - 1),
                         n=len(outcome_by_year), in_forest=True, placebo=True))
 
     # 9. Placebo date: pretend the break happened in 2004, within the pre-period only.
@@ -496,6 +605,7 @@ def run_group5(annual_is_growth_by_state, exposure, battery):
     outcome_pre_only = outcome_by_year.loc[:, 2001:2007]
     coef, se = estimate_two_way_did(outcome_pre_only, exposure_z, post_year=2004)
     battery.append(dict(spec="Placebo: break in 2004", coef=100 * coef, se=100 * se,
+                        p=two_sided_p(coef, se, len(outcome_pre_only) - 1),
                         n=len(outcome_pre_only), in_forest=True, placebo=True))
 
 
@@ -507,7 +617,9 @@ FOREST_ORDER = [
     "Weighted by state size (1990s IS growth)",
     "Within census divisions (9 divisions x year FE)",
     "1989-2000 baseline",
+    "Without AZ, CA, FL and NV (44 states)",
     "State trends (2001-2007)",
+    "State trends (1989-2020)",
     "MSA replication (unweighted)",
     "Demand controls: all (mean reversion + population)",
     "Placebo: 1990s run-up",
@@ -518,7 +630,9 @@ FOREST_LABELS = {
     "Weighted by state size (1990s IS growth)": "Weighted by state size",
     "Within census divisions (9 divisions x year FE)": "Within census divisions",
     "1989-2000 baseline": "1989-2000 baseline",
+    "Without AZ, CA, FL and NV (44 states)": "Without AZ, CA, FL and NV",
     "State trends (2001-2007)": "State trends (2001-2007)",
+    "State trends (1989-2020)": "State trends (1989-2020)",
     "MSA replication (unweighted)": "Metropolitan areas",
     "Demand controls: all (mean reversion + population)": "With demand controls",
     "Placebo: 1990s run-up": "Placebo: 1990s run-up",
@@ -538,7 +652,7 @@ def draw_forest_plot(forest_rows):
         "axes.linewidth": 1.1,
     })
 
-    fig, ax = plt.subplots(figsize=(12, 4.5))
+    fig, ax = plt.subplots(figsize=(12, 5.4))
     ax.spines[["top", "right"]].set_visible(True)
     ax.grid(True, color=GRID, lw=0.5, axis="x")
     ax.set_axisbelow(True)
@@ -605,11 +719,16 @@ if __name__ == "__main__":
     print("=" * 88)
     print("Robustness / placebo battery (log points, negative = larger drop)")
     print("=" * 88)
-    summary = battery_df[["spec", "coef", "se", "n"]].round(2)
+    summary = battery_df[["spec", "coef", "se", "p", "n"]].copy()
+    summary["coef"] = summary["coef"].round(2)
+    summary["se"] = summary["se"].round(2)
+    summary["p"] = summary["p"].map(
+        lambda value: "<0.0001" if value < 0.0001 else f"{value:.4f}"
+    )
     print(summary.to_string(index=False))
     print("=" * 88)
 
-    # ---- forest plot (the 9 selected rows) ----------------------------------
+    # ---- forest plot (the 11 selected rows) ---------------------------------
     forest_rows = []
     for spec_name in FOREST_ORDER:
         row = battery_df[battery_df["spec"] == spec_name].iloc[0]
@@ -622,7 +741,8 @@ if __name__ == "__main__":
 
     # Replace the generic "Metropolitan areas" label with the actual MSA count.
     msa_n = battery_df[battery_df["spec"] == "MSA replication (unweighted)"].iloc[0]["n"]
-    forest_rows[5] = (f"{int(msa_n)} metropolitan areas",) + forest_rows[5][1:]
+    msa_position = FOREST_ORDER.index("MSA replication (unweighted)")
+    forest_rows[msa_position] = (f"{int(msa_n)} metropolitan areas",) + forest_rows[msa_position][1:]
 
     draw_forest_plot(forest_rows)
 

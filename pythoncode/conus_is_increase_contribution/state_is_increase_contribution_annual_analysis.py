@@ -8,7 +8,7 @@
        1988-2020 record for each state, accounting for serial correlation (autocorrelation)
        in the annual time series.
 
-    Data: results/isp_change_stats/state_level/state_is_area_change_adjust_1988_2020.csv
+    Data: results/isp_change_stats/state_level/state_is_area_change_adjust_cluster_1988_2020.csv
 """
 
 import numpy as np
@@ -36,7 +36,7 @@ def extract_is_increase_contribution_state(array_year_plot=None):
 
     state_stats_folder = join(rootpath, 'results', 'isp_change_stats', 'state_level')
     df_is_change_sum_state_all = pd.read_csv(
-        join(state_stats_folder, 'state_is_area_change_adjust_1988_2020.csv'))
+        join(state_stats_folder, 'state_is_area_change_adjust_cluster_1988_2020.csv'))
 
     list_state_id = df_is_change_sum_state_all['id'].drop_duplicates().tolist()
 

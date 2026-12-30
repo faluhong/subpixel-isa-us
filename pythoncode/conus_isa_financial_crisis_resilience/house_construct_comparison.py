@@ -14,7 +14,7 @@ if str(PYTHONCODE) not in sys.path:
 
 DATA = ROOT / "data" / "census" / "house_construction"
 IS_DATA = (ROOT / "results" / "isp_change_stats" / "conus_level" /
-           "conus_is_area_change_adjust_1988_2020.csv")
+           "conus_is_area_change_adjust_cluster_1988_2020.csv")
 PERIODS = {"2006-2008": (2006, 2008), "2009-2011": (2009, 2011),
            "2018-2020": (2018, 2020)}
 IS_WINDOWS = {"pre": (2005, 2008), "post": (2008, 2011),

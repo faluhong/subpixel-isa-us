@@ -10,7 +10,7 @@ import sys
 import geopandas as gpd
 
 pwd = os.getcwd()
-rootpath = os.path.abspath(os.path.join(pwd, '../..'))
+rootpath = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../..'))
 path_pythoncode = os.path.join(rootpath, 'pythoncode')
 sys.path.append(path_pythoncode)
 
@@ -69,7 +69,7 @@ def get_ns_is_weight(array_target_year):
 
     # the IS change type summary was consolidated into the adjusted CONUS CSV
     output_folder = join(rootpath, 'results', 'isp_change_stats', 'conus_level')
-    df_is_change_sum_conus = pd.read_csv(join(output_folder, 'conus_is_area_change_adjust_1988_2020.csv'))
+    df_is_change_sum_conus = pd.read_csv(join(output_folder, 'conus_is_area_change_adjust_cluster_1988_2020.csv'))
 
     df_is_change_sum_conus_cal = df_is_change_sum_conus[np.isin(df_is_change_sum_conus['year_2'].values, array_target_year)].copy()
 

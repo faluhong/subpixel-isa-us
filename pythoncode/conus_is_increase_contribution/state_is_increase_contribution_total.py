@@ -3,7 +3,7 @@
 
     calculate the contribution of expansion and intensification to the IS increase part
 
-    Data: results/isp_change_stats/state_level/state_is_area_change_adjust_1988_2020.csv
+    Data: results/isp_change_stats/state_level/state_is_area_change_adjust_cluster_1988_2020.csv
 """
 
 import numpy as np
@@ -109,7 +109,7 @@ if __name__ == '__main__':
     # state-level adjusted IS change area (mapped and adjusted areas, 1988-2020)
     state_stats_folder = join(rootpath, 'results', 'isp_change_stats', 'state_level')
     df_is_change_sum_state_all = pd.read_csv(
-        join(state_stats_folder, 'state_is_area_change_adjust_1988_2020.csv'))
+        join(state_stats_folder, 'state_is_area_change_adjust_cluster_1988_2020.csv'))
 
     array_year_plot = np.arange(1988, 2021, 1)
 

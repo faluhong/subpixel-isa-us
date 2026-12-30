@@ -4,7 +4,7 @@
     Self-contained with the data shipped in this repository (no external
     project modules needed):
 
-      results/isp_change_stats/state_level/state_is_area_change_adjust_1988_2020.csv
+      results/isp_change_stats/state_level/state_is_area_change_adjust_cluster_1988_2020.csv
 
     The IS reduction and recovery rates after the 2008 financial crisis are
     computed from the raw annual IS areas in the CSV (percentage of the state
@@ -35,7 +35,7 @@ from adjustText import adjust_text
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 STATE_IS_CHANGE_CSV = (PROJECT_ROOT / 'results' / 'isp_change_stats' / 'state_level'
-                       / 'state_is_area_change_adjust_1988_2020.csv')
+                       / 'state_is_area_change_adjust_cluster_1988_2020.csv')
 
 # Thresholds shown in the figure
 ARRAY_THRESHOLD_RECOVERY = np.array([45.0, 55.0])

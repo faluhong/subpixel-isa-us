@@ -35,7 +35,7 @@ def read_state_is_area(df_conus_state_basic_info,
     array_isp_year = np.arange(1988, 2021, 1)
 
     filename_extract_state_is_area = join(rootpath, 'results', 'isp_change_stats',
-                                          'state_level', 'state_is_area_change_adjust_1988_2020.csv')
+                                          'state_level', 'state_is_area_change_adjust_cluster_1988_2020.csv')
     df_state_is_change = pd.read_csv(filename_extract_state_is_area)
 
     if flag_adjust:
@@ -207,7 +207,7 @@ def read_msa_is_area(df_conus_msa_basic_info,
     array_isp_year = np.arange(1988, 2021, 1)
 
     filename_extract_msa_is_area = join(rootpath, 'results', 'isp_change_stats',
-                                        'msa_level', 'msa_m1_is_area_change_adjust_1988_2020.csv')
+                                        'msa_level', 'msa_m1_is_area_change_adjust_cluster_1988_2020.csv')
     df_msa_is_change = pd.read_csv(filename_extract_msa_is_area)
 
     if flag_adjust:

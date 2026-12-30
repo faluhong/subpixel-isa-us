@@ -27,7 +27,7 @@ plt.rcParams.update({
 
 WINDOW_LENGTHS = np.arange(1, 7)
 CONUS_LEVEL_SUMMARY = Path('results') / 'isp_change_stats' / 'conus_level' \
-                      / 'conus_is_area_change_adjust_1988_2020.csv'
+                      / 'conus_is_area_change_adjust_cluster_1988_2020.csv'
 
 
 def load_conus_annual_is(rootpath):

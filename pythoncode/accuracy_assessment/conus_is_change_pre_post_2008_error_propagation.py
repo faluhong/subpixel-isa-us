@@ -131,7 +131,7 @@ PATH_SAMPLE_ROOT = join(rootpath, 'results', 'accuracy_assessment', 'conus_is_ch
 PATH_COUNT_TABLE = join(rootpath, 'results', 'isp_change_stats', 'conus_level',
                         'conus_is_change_type_count_with_sm.csv')
 PATH_AREA_TABLE = join(rootpath, 'results', 'isp_change_stats', 'conus_level',
-                       'conus_is_area_change_adjust_1988_2020.csv')
+                       'conus_is_area_change_adjust_cluster_1988_2020.csv')
 
 
 def build_valid_sample_dataframe(sample_folder='v3_conus_2000_2020',

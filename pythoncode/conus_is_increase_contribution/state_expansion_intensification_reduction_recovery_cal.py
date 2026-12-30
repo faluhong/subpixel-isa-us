@@ -11,7 +11,7 @@
         reduction percentage = (average_2008_2011 - average_2005_2008) / average_2005_2008 * 100
         recovery percentage  = average_2017_2020 / average_2005_2008 * 100
 
-    Data: results/isp_change_stats/state_level/state_is_area_change_adjust_1988_2020.csv
+    Data: results/isp_change_stats/state_level/state_is_area_change_adjust_cluster_1988_2020.csv
 """
 
 import numpy as np
@@ -241,7 +241,7 @@ if __name__ == '__main__':
     # state-level adjusted IS change area (mapped and adjusted areas, 1988-2020)
     state_stats_folder = join(rootpath, 'results', 'isp_change_stats', 'state_level')
     df_is_change_sum_state_all = pd.read_csv(
-        join(state_stats_folder, 'state_is_area_change_adjust_1988_2020.csv'))
+        join(state_stats_folder, 'state_is_area_change_adjust_cluster_1988_2020.csv'))
 
     # one row per state to record the reduction/recovery statistics
     df_state_reduction_recovery_stats = (

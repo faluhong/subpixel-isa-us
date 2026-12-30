@@ -13,7 +13,7 @@
     Noted that after bias adjustment, the relative contribution won't change (the regression is linear),
     while the absolute expansion/intensification areas do change.
 
-    Data: results/isp_change_stats/conus_level/conus_is_area_change_adjust_1988_2020.csv
+    Data: results/isp_change_stats/conus_level/conus_is_area_change_adjust_cluster_1988_2020.csv
 """
 
 import numpy as np
@@ -330,7 +330,7 @@ if __name__ == '__main__':
     # define the time period for the analysis
     array_year_plot = np.arange(1988, 2021, 1)
 
-    df_is_change_sum_conus = pd.read_csv(join(conus_stats_folder, 'conus_is_area_change_adjust_1988_2020.csv'))
+    df_is_change_sum_conus = pd.read_csv(join(conus_stats_folder, 'conus_is_area_change_adjust_cluster_1988_2020.csv'))
 
     # adjust to the years to be plotted (32 annual pairs, year_1 from 1988 to 2019)
     df_is_change_sum_conus_plot = df_is_change_sum_conus[

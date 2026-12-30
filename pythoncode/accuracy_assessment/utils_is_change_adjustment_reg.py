@@ -4,13 +4,14 @@
 
 import numpy as np
 import os
+from functools import partial
 from os.path import join
 import sys
 import matplotlib
 from matplotlib import pyplot as plt
 
 pwd = os.getcwd()
-rootpath = os.path.abspath(os.path.join(pwd, '../..'))
+rootpath = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../..'))
 path_pythoncode = join(rootpath, 'pythoncode')
 sys.path.append(path_pythoncode)
 
@@ -22,9 +23,16 @@ from accuracy_assessment.conus_is_pct_accuracy_unbias import get_ns_is_weight
 from accuracy_assessment.conus_is_pct_accuracy import get_evaluation_sample_chips
 
 
-def get_weight_regression_results():
+def get_weight_regression_results(cov_type='nonrobust', return_groups=False):
     """
 
+    :param cov_type: 'nonrobust' (default, model-based WLS covariance; assumes independent
+                     pixels - NOT appropriate for inference here, because the pixels inside
+                     each 9x9-pixel sample block are spatially correlated, which makes its
+                     standard errors and 95% CIs far too narrow) or
+                     'cluster' (standard errors clustered by the 50 sample blocks; the
+                     appropriate choice used for all reported results)
+    :param return_groups: if True, also return the block id for every pixel
     :return:
     """
 
@@ -67,17 +75,31 @@ def get_weight_regression_results():
     # use statsmodels to get the regression summary, the results is the same as sklearn but can also estimate the 95% CI
     X = sm.add_constant(x)  # adding a constant to get the incercept
     model = sm.WLS(y, X, weights=w)
-    results = model.fit()
 
+    # one cluster per 9x9 sample block (50 blocks x 81 pixels = 4,050 pixels)
+    groups = np.repeat(np.arange(img_conus_isp.shape[0]), img_conus_isp[0].size)
+
+    if cov_type == 'cluster':
+        results = model.fit(cov_type='cluster', cov_kwds={'groups': groups})
+    else:
+        results = model.fit(cov_type=cov_type)
+
+    if return_groups:
+        return (x, y, results, groups)
     return (x, y, results)
 
 
 def cal_isp_reg_confidence_interval(weight_reg_summary,
-                                    x_input=np.arange(0, 101)):
+                                    x_input=np.arange(0, 101),
+                                    df=None):
     """
         get the 95% confidence interval of the weighted regression line
 
         :param weight_reg_summary:
+        :param x_input:
+        :param df: degrees of freedom for the t critical value; defaults to
+                   weight_reg_summary.df_resid (4,048). For cluster-robust results
+                   pass df = number of clusters - 1 (49).
         :return:
             x_reg_plot: x values for regression line plot, default is np.arange(0, 101), ISP from 0 to 100
             ci_upper: upper bound of 95% CI
@@ -96,7 +118,8 @@ def cal_isp_reg_confidence_interval(weight_reg_summary,
     se_pred = np.sqrt(np.sum(X_pred @ cov * X_pred, axis=1))
 
     # Get critical t value
-    df = weight_reg_summary.df_resid
+    if df is None:
+        df = weight_reg_summary.df_resid
     alpha = 0.05
     t_crit = stats.t.ppf(1 - alpha / 2, df)
 
@@ -168,15 +191,26 @@ def extract_array_of_is_changes(img_sum_isp_change_stats_diag_zero_conus_1988_20
 
 def generate_adjusted_conus_is_change_dataframe(df_is_change_sum_conus_plot,
                                                 weight_reg_summary,
-                                                img_sum_isp_change_stats_diag_zero_conus_plot):
+                                                img_sum_isp_change_stats_diag_zero_conus_plot,
+                                                df=None):
     """
         generate the adjusted CONUS IS change dataframe based on regression results
 
         :param df_is_change_sum_conus_plot:
         :param weight_reg_summary:
         :param img_sum_isp_change_stats_diag_zero_conus_plot:
+        :param df: degrees of freedom of the t critical value; None uses the
+                   model df_resid (nonrobust WLS, independent pixels - NOT appropriate).
+                   Pass 49 (= n_clusters - 1) when weight_reg_summary is a cluster-robust
+                   fit (the appropriate choice for all reported results).
         :return:
     """
+
+    # bind the regression summary and the t-distribution df so that all the
+    # confidence interval calls below use the same covariance/df combination
+    ci_func = partial(cal_isp_reg_confidence_interval,
+                      weight_reg_summary,
+                      df=df)
 
     # adjust the IS area and change area with uncertainty interval
 
@@ -191,13 +225,13 @@ def generate_adjusted_conus_is_change_dataframe(df_is_change_sum_conus_plot,
     (array_is_pct_year_1,
      array_is_pct_year_1_adjust,
      ci_upper_is_pct_year_1,
-     ci_lower_is_pct_year_1,) = cal_isp_reg_confidence_interval(weight_reg_summary,
+     ci_lower_is_pct_year_1,) = ci_func(
                                                                 x_input=array_is_pct_year_1)
 
     (array_is_pct_year_2,
      array_is_pct_year_2_adjust,
      ci_upper_is_pct_year_2,
-     ci_lower_is_pct_year_2,) = cal_isp_reg_confidence_interval(weight_reg_summary,
+     ci_lower_is_pct_year_2,) = ci_func(
                                                                 x_input=array_is_pct_year_2)
 
     df_is_change_sum_conus_plot_adjust['is_area_year_1_adjust'] = array_is_pct_year_1_adjust / 100.0 * conus_total_area
@@ -252,49 +286,49 @@ def generate_adjusted_conus_is_change_dataframe(df_is_change_sum_conus_plot,
         (expansion_start_ori,
          expansion_start_adjust,
          ci_upper_expansion_start,
-         ci_lower_expansion_start,) = cal_isp_reg_confidence_interval(weight_reg_summary,
+         ci_lower_expansion_start,) = ci_func(
                                                                       x_input=0)
 
         (expansion_end_ori,
          expansion_end_adjust,
          ci_upper_expansion_end,
-         ci_lower_expansion_end,) = cal_isp_reg_confidence_interval(weight_reg_summary,
+         ci_lower_expansion_end,) = ci_func(
                                                                     x_input=np.nanmean(array_expansion_intensity))
 
         (intensification_start_ori,
          intensification_start_adjust,
          ci_upper_intensification_start,
-         ci_lower_intensification_start,) = cal_isp_reg_confidence_interval(weight_reg_summary,
+         ci_lower_intensification_start,) = ci_func(
                                                                             x_input=np.nanmean(array_intensification_start))
 
         (intensification_end_ori,
          intensification_end_adjust,
          ci_upper_intensification_end,
-         ci_lower_intensification_end,) = cal_isp_reg_confidence_interval(weight_reg_summary,
+         ci_lower_intensification_end,) = ci_func(
                                                                           x_input=np.nanmean(array_intensification_end))
 
         (decline_start_ori,
          decline_start_adjust,
          ci_upper_decline_start,
-         ci_lower_decline_start,) = cal_isp_reg_confidence_interval(weight_reg_summary,
+         ci_lower_decline_start,) = ci_func(
                                                                     x_input=np.nanmean(array_decline_start))
 
         (decline_end_ori,
          decline_end_adjust,
          ci_upper_decline_end,
-         ci_lower_decline_end,) = cal_isp_reg_confidence_interval(weight_reg_summary,
+         ci_lower_decline_end,) = ci_func(
                                                                   x_input=np.nanmean(array_decline_end))
 
         (reversal_start_ori,
          reversal_start_adjust,
          ci_upper_reversal_start,
-         ci_lower_reversal_start,) = cal_isp_reg_confidence_interval(weight_reg_summary,
+         ci_lower_reversal_start,) = ci_func(
                                                                      x_input=np.nanmean(np.abs(array_reversal_intensity)))
 
         (reversal_end_ori,
          reversal_end_adjust,
          ci_upper_reversal_end,
-         ci_lower_reversal_end,) = cal_isp_reg_confidence_interval(weight_reg_summary,
+         ci_lower_reversal_end,) = ci_func(
                                                                    x_input=0)
 
         area_expansion_adjust = (expansion_end_adjust - expansion_start_adjust) * count_expansion * 900 / 100
@@ -468,9 +502,43 @@ def plot_reg_confidence_interval(x, y,
     plt.show()
 
 
+def print_regression_comparison(x, y, results_nonrobust, results_cluster, n_clusters):
+    """Print coefficients and 95% CIs under the two covariance estimators."""
+    t_nr = stats.t.ppf(0.975, results_nonrobust.df_resid)
+    t_cl = stats.t.ppf(0.975, n_clusters - 1)
+    print('\nWeighted calibration regression: reference %ISA = b0 + b1 x mapped %ISA')
+    print('  N = %d pixels, %d sample blocks' % (len(x), n_clusters))
+
+    for name, res, t_crit in (('nonrobust (independent pixels)', results_nonrobust, t_nr),
+                              ('cluster by sample block', results_cluster, t_cl)):
+        print('\n[%s]' % name)
+        for j, label in enumerate(('b0 (intercept)', 'b1 (slope)')):
+            est, se = res.params[j], res.bse[j]
+            pval = 2 * stats.t.sf(abs(est / se), n_clusters - 1 if 'cluster' in name else res.df_resid)
+            print('  %-14s %.6f  SE %.6f  95%% CI [%.6f, %.6f]  P = %.3g'
+                  % (label, est, se, est - t_crit * se, est + t_crit * se, pval))
+
+    grid = np.array([0., 10., 25., 50., 75., 100.])
+    print('\n95% CI half-width of the fitted line (reference %ISA):')
+    print('  mapped %ISA: ' + '  '.join('%6.0f' % g for g in grid))
+    for name, res, t_crit in (('nonrobust', results_nonrobust, t_nr),
+                              ('cluster  ', results_cluster, t_cl)):
+        X_pred = np.column_stack([np.ones_like(grid), grid])
+        se_pred = np.sqrt(np.sum(X_pred @ res.cov_params() * X_pred, axis=1))
+        print('  %s:   ' % name + '  '.join('%6.2f' % v for v in t_crit * se_pred))
+
+
 if __name__ == '__main__':
 
     (x, y, results) = get_weight_regression_results()
+    (_, _, results_cluster, groups) = get_weight_regression_results(cov_type='cluster',
+                                                                    return_groups=True)
+    n_clusters = len(np.unique(groups))
+    df_cluster = n_clusters - 1  # cluster-robust t critical value uses G - 1 df
+
+    intercept, slope = results.params
+    print(f'intercept: {intercept}, slope: {slope}')
+    print_regression_comparison(x, y, results, results_cluster, n_clusters)
 
     (x_reg_plot,
      y_reg,
@@ -478,8 +546,12 @@ if __name__ == '__main__':
      ci_upper) = cal_isp_reg_confidence_interval(results,
                                                  x_input=np.arange(0, 101))
 
-    intercept, slope = results.params
-    print(f'intercept: {intercept}, slope: {slope}')
+    (_,
+     y_reg_cluster,
+     ci_lower_cluster,
+     ci_upper_cluster) = cal_isp_reg_confidence_interval(results_cluster,
+                                                 x_input=np.arange(0, 101),
+                                                 df=df_cluster)
 
     # plot the scatter plot with weighted regression line
     plot_reg_confidence_interval(x, y,
@@ -487,6 +559,23 @@ if __name__ == '__main__':
                                  y_reg,
                                  ci_upper,
                                  ci_lower,
+                                 flag_1_to_1=True,
+                                 xlim=(-1, 101),
+                                 ylim=(-1, 101),
+                                 figsize=(12, 10),
+                                 x_label='Reference %ISA',
+                                 y_label='Mapped %ISA',
+                                 gridsize=50,
+                                 bins='log',
+                                 cbar_label='Count',
+                                 title=None,
+                                 )
+
+    plot_reg_confidence_interval(x, y,
+                                 x_reg_plot,
+                                 y_reg_cluster,
+                                 ci_upper_cluster,
+                                 ci_lower_cluster,
                                  flag_1_to_1=True,
                                  xlim=(-1, 101),
                                  ylim=(-1, 101),
