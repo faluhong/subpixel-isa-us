@@ -7,10 +7,7 @@ from os.path import join
 import sys
 import pandas as pd
 import numpy as np
-import fiona
-import geopandas as gpd
 from pyproj import CRS, Transformer
-import simplekml
 
 pwd = os.getcwd()
 rootpath = os.path.abspath(os.path.join(pwd, '../..'))
@@ -18,14 +15,12 @@ path_pythoncode = join(rootpath, 'pythoncode')
 sys.path.append(path_pythoncode)
 
 
-def get_weight_for_whole_conus_is_change_type(array_target_year, data_flag, isp_folder, rootpath_project_folder=None):
+def get_weight_for_whole_conus_is_change_type(array_target_year, rootpath_project_folder=None):
     """
         get the weight of each IS change type for the whole CONUS through reading the pre-calculated IS change type count
 
         Args:
             array_target_year (np.array): the target year with the mapped ISP
-            data_flag (str): the data flag for the analysis
-            isp_folder (str): the folder name for the ISP data
             rootpath_project_folder: the root path of the project folder
     """
 
@@ -146,8 +141,3 @@ def prepare_evaluation_data(df_interpretation, dict_is_change_type, map_column_n
     array_reference_final = pd.Categorical(array_reference_final, categories=categories)
 
     return (array_map_final, array_reference_final)
-
-
-
-
-

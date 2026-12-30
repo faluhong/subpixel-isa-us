@@ -32,8 +32,8 @@ from accuracy_assessment.utils_good_practice_accuracy_assessment import (plot_df
 from accuracy_assessment.utils_conus_is_pct_change_type_assessment import (get_weight_for_whole_conus_is_change_type,
                                                                            prepare_evaluation_data)
 
-from accuracy_assessment.conus_is_change_type_after_2000_accuracy_strata_is_change import (report_strata_change_accuracy,
-                                                                                           merge_stratum_in_sample)
+from accuracy_assessment.conus_is_change_accuracy_strata_is_change import (report_strata_change_accuracy,
+                                                                           merge_stratum_in_sample)
 
 
 def prepare_nlcd_evaluation_dataframe(sample_folder, path_sample):
@@ -87,8 +87,6 @@ if __name__ == '__main__':
     print(f'match_flag: {match_flag}')
     print(f'processing {sample_folder}')
 
-    data_flag = 'annual_nlcd'
-
     # all data and outputs are stored in the same sample folder
     path_sample = join(rootpath, 'results', 'accuracy_assessment', 'conus_is_change_type')
 
@@ -138,8 +136,6 @@ if __name__ == '__main__':
 
     # get the original weight from the CONUS IS change type pixel counts
     (array_weight, array_count) = get_weight_for_whole_conus_is_change_type(array_target_year=np.arange(2000, 2021),
-                                                                            data_flag='conus_isp',
-                                                                            isp_folder='individual_year_tile_post_processing_binary_is_ndvi015_sm',
                                                                             rootpath_project_folder=rootpath)
 
     print(f'CONUS pixel count of each stratum: {array_count}')

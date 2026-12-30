@@ -27,8 +27,8 @@ from accuracy_assessment.utils_good_practice_accuracy_assessment import (plot_df
 
 from accuracy_assessment.utils_conus_is_pct_change_type_assessment import (get_weight_for_whole_conus_is_change_type, )
 
-from accuracy_assessment.conus_is_change_type_after_2000_accuracy import (prepare_interpretation_dataframe,
-                                                                                     get_map_reference_label_based_on_match_flag)
+from accuracy_assessment.conus_is_change_accuracy import (prepare_interpretation_dataframe,
+                                                          get_map_reference_label_based_on_match_flag)
 
 
 def merge_stratum_in_sample(array_sample, dict_is_change_type_merge):
@@ -152,8 +152,6 @@ if __name__ == '__main__':
 
     # get the count and weight
     (array_weight, array_count) = get_weight_for_whole_conus_is_change_type(array_target_year=np.arange(2000, 2021) ,
-                                                                            data_flag=data_flag,
-                                                                            isp_folder=isp_folder,
                                                                             rootpath_project_folder=None)
 
     (array_map_ori_strata,

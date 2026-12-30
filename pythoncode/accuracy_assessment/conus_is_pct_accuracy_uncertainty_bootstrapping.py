@@ -1,11 +1,15 @@
 """
-    calculate the uncertainty of CONUS IS percentage accuracy by using bootstrapping strategy
+    calculate the uncertainty of CONUS %ISA estimation accuracy by stratified bootstrapping
 
-    We have 30 sample blocks for "ISP = 0" stratum, and 20 sample blocks for "ISP > 0" stratum.
+    Sample design: 30 sample blocks in the "ISP = 0" stratum and 20 sample blocks in the
+    "ISP > 0" stratum (50 sample blocks in total).
 
-    The code implements two bootstrapping strategies:
-
-    Bootstrapping strategy #1 is used as the final strategy
+    For each bootstrap replicate, 30 blocks are drawn with replacement from the "ISP = 0"
+    stratum and 20 blocks are drawn with replacement from the "ISP > 0" stratum, so that
+    the stratified sample design is preserved. The area-weighted accuracy (Bias, MAE, RMSE)
+    and the weighted mean mapped/reference %ISA are recalculated for each replicate, and
+    the 2.5th and 97.5th percentiles of the replicate statistics give the 95% confidence
+    interval.
 """
 
 import numpy as np
@@ -13,71 +17,140 @@ import pandas as pd
 import os
 from os.path import join, exists
 import sys
-from osgeo import ogr, gdal, osr, gdalconst, gdal_array
-import geopandas as gpd
 import matplotlib.pyplot as plt
 import seaborn as sns
 
 pwd = os.getcwd()
 rootpath = os.path.abspath(os.path.join(pwd, '../..'))
 path_pythoncode = os.path.join(rootpath, 'pythoncode')
+sys.path.append(rootpath)
 sys.path.append(path_pythoncode)
 
 
 from accuracy_assessment.conus_is_pct_accuracy_unbias import (get_ns_is_weight,
-                                                                         prepare_evaluation_ard_data,
-                                                                         calculate_unbias_accuracy)
+                                                               prepare_evaluation_ard_data)
 
 
-def bootstrapping_strategy_one(bootstrapping_times, bootstrapping_size,
-                               array_reference_isp, array_conus_isp,
-                               weight_ns_mean, weight_is_mean):
+def calculate_stratified_weighted_accuracy(array_mapped_isp, array_reference_isp,
+                                           mask_stratum_ns,
+                                           weight_ns_mean, weight_is_mean):
     """
-        Implementation of the first bootstrapping strategy
+        calculate the area-weighted accuracy of %ISA from the stratified sample
 
-        (1) Randomly select 10/20/30 sample blocks from the 50 sample pool
-        (2) Based on the weight, calculate the unbiased accuracy (Bias, MAE, RMSE) for the selected sample blocks
-        (3) Repeat the above steps 1000 times
-        (4) Get the 95% confidence interval for the accuracy (2.5th and 97.5th percentiles)
+        The error statistics (Bias, MAE, RMSE) and the mean mapped/reference %ISA are first
+        calculated within the "ISP = 0" stratum (mask_stratum_ns) and the "ISP > 0" stratum
+        (~mask_stratum_ns) separately, and then combined with the CONUS-level area weights
+        of the natural-surface (weight_ns_mean) and impervious-surface (weight_is_mean)
+        strata, following calculate_unbias_accuracy.
 
-        The uncertainty can be affected by the bootstrapping size (10/20/30)
-
-        :param bootstrapping_times:
-        :param bootstrapping_size: number of sample blocks in each bootstrapping round
-        :param array_reference_isp:
-        :param array_conus_isp:
-        :param weight_ns_mean:
-        :param weight_is_mean:
-        :return:
+        :param array_mapped_isp: mapped %ISA of the evaluated dataset (CONUS IS or Annual NLCD)
+        :param array_reference_isp: reference %ISA
+        :param mask_stratum_ns: boolean mask of the sample blocks in the "ISP = 0" stratum
+        :param weight_ns_mean: area weight of the "ISP = 0" stratum
+        :param weight_is_mean: area weight of the "ISP > 0" stratum
+        :return: dict of the weighted statistics
     """
 
-    df_bootstrapping_accuracy = pd.DataFrame(columns=['bootstrapping_id', 'index_select',
-                                                      'bias_weight', 'mae_weight', 'rmse_weight'],
-                                             index=np.arange(0, bootstrapping_times))
+    difference_isp = array_mapped_isp - array_reference_isp
+    mask_stratum_is = ~mask_stratum_ns
 
+    stats_ns = {'bias': np.nanmean(difference_isp[mask_stratum_ns]),
+                'mae': np.nanmean(np.abs(difference_isp[mask_stratum_ns])),
+                'rmse': np.sqrt(np.nanmean(np.square(difference_isp[mask_stratum_ns]))),
+                'mapped': np.nanmean(array_mapped_isp[mask_stratum_ns]),
+                'reference': np.nanmean(array_reference_isp[mask_stratum_ns])}
+
+    stats_is = {'bias': np.nanmean(difference_isp[mask_stratum_is]),
+                'mae': np.nanmean(np.abs(difference_isp[mask_stratum_is])),
+                'rmse': np.sqrt(np.nanmean(np.square(difference_isp[mask_stratum_is]))),
+                'mapped': np.nanmean(array_mapped_isp[mask_stratum_is]),
+                'reference': np.nanmean(array_reference_isp[mask_stratum_is])}
+
+    bias_weight = weight_ns_mean * stats_ns['bias'] + weight_is_mean * stats_is['bias']
+    mae_weight = weight_ns_mean * stats_ns['mae'] + weight_is_mean * stats_is['mae']
+    rmse_weight = np.sqrt(weight_ns_mean * stats_ns['rmse'] ** 2
+                          + weight_is_mean * stats_is['rmse'] ** 2)
+    weighted_mapped = weight_ns_mean * stats_ns['mapped'] + weight_is_mean * stats_is['mapped']
+    weighted_reference = weight_ns_mean * stats_ns['reference'] + weight_is_mean * stats_is['reference']
+
+    return {'bias_weight': bias_weight,
+            'mae_weight': mae_weight,
+            'rmse_weight': rmse_weight,
+            'weighted_mapped': weighted_mapped,
+            'weighted_reference': weighted_reference}
+
+
+def bootstrapping_stratified(bootstrapping_times,
+                             array_mapped_isp, array_reference_isp,
+                             mask_stratum_ns,
+                             weight_ns_mean, weight_is_mean,
+                             random_seed=42):
+    """
+        stratified nonparametric bootstrapping of the area-weighted %ISA accuracy
+
+        In each of the bootstrapping rounds, sample blocks are drawn with replacement within
+        each stratum (30 blocks from the "ISP = 0" stratum and 20 blocks from the
+        "ISP > 0" stratum), and the weighted accuracy is recalculated.
+
+        :param bootstrapping_times: number of bootstrap replicates
+        :param array_mapped_isp: mapped %ISA of the evaluated dataset (CONUS IS or Annual NLCD)
+        :param array_reference_isp: reference %ISA
+        :param mask_stratum_ns: boolean mask of the sample blocks in the "ISP = 0" stratum
+        :param weight_ns_mean: area weight of the "ISP = 0" stratum
+        :param weight_is_mean: area weight of the "ISP > 0" stratum
+        :param random_seed: random seed for reproducibility
+        :return: DataFrame with the bootstrapping statistics
+    """
+
+    rng = np.random.default_rng(random_seed)
+
+    index_stratum_ns = np.flatnonzero(mask_stratum_ns)
+    index_stratum_is = np.flatnonzero(~mask_stratum_ns)
+    number_ns = len(index_stratum_ns)
+    number_is = len(index_stratum_is)
+
+    # the resampled blocks are ordered as [ISP = 0 stratum, ISP > 0 stratum]
+    mask_ns_resample = np.zeros(number_ns + number_is, dtype=bool)
+    mask_ns_resample[:number_ns] = True
+
+    columns = ['bootstrapping_id', 'index_select',
+               'bias_weight', 'mae_weight', 'rmse_weight',
+               'mean mapped %ISA', 'mean reference %ISA',
+               'weighted mapped %ISA', 'weighted reference %ISA',
+               'relative bias', 'relative MAE']
+
+    records = []
     for i_bootstrapping in range(0, bootstrapping_times):
-        index_select = np.random.choice(np.arange(0, len(array_reference_isp)), size=bootstrapping_size, replace=False)
-        print(i_bootstrapping, index_select)
+        index_select_ns = rng.choice(index_stratum_ns, size=number_ns, replace=True)
+        index_select_is = rng.choice(index_stratum_is, size=number_is, replace=True)
+        index_select = np.concatenate((index_select_ns, index_select_is))
+        index_select_text = np.array2string(index_select, max_line_width=10 ** 6)
 
-        array_reference_isp_select = array_reference_isp[index_select]
-        # array_annual_nlcd_isp_select = array_annual_nlcd_isp[index_select]
-        array_conus_isp_select = array_conus_isp[index_select]
+        array_mapped_select = array_mapped_isp[index_select]
+        array_reference_select = array_reference_isp[index_select]
 
-        (bias_weight, mae_weight, rmse_weight) = calculate_unbias_accuracy(array_conus_isp_select,
-                                                                           array_reference_isp_select,
-                                                                           weight_ns_mean,
-                                                                           weight_is_mean,
-                                                                           print_flag=False)
+        stats_select = calculate_stratified_weighted_accuracy(array_mapped_select,
+                                                              array_reference_select,
+                                                              mask_ns_resample,
+                                                              weight_ns_mean,
+                                                              weight_is_mean)
 
-        # print(f'bias_weight: {bias_weight}, mae_weight: {mae_weight}, rmse_weight: {rmse_weight}')
+        mean_mapped = np.nanmean(array_mapped_select)
+        mean_reference = np.nanmean(array_reference_select)
+        relative_bias = stats_select['bias_weight'] / stats_select['weighted_reference'] * 100
+        relative_mae = stats_select['mae_weight'] / stats_select['weighted_reference'] * 100
 
-        df_bootstrapping_accuracy.loc[i_bootstrapping, 'bootstrapping_id'] = i_bootstrapping + 1
-        df_bootstrapping_accuracy.loc[i_bootstrapping, 'index_select'] = index_select
+        records.append([i_bootstrapping + 1, index_select_text,
+                        stats_select['bias_weight'], stats_select['mae_weight'],
+                        stats_select['rmse_weight'],
+                        mean_mapped, mean_reference,
+                        stats_select['weighted_mapped'], stats_select['weighted_reference'],
+                        relative_bias, relative_mae])
 
-        df_bootstrapping_accuracy.loc[i_bootstrapping, 'bias_weight'] = bias_weight
-        df_bootstrapping_accuracy.loc[i_bootstrapping, 'mae_weight'] = mae_weight
-        df_bootstrapping_accuracy.loc[i_bootstrapping, 'rmse_weight'] = rmse_weight
+        if (i_bootstrapping + 1) % 1000 == 0:
+            print(f'  bootstrapping iteration {i_bootstrapping + 1}/{bootstrapping_times}')
 
+    df_bootstrapping_accuracy = pd.DataFrame(records, columns=columns)
     return df_bootstrapping_accuracy
 
 
@@ -127,13 +200,58 @@ def hist_plot_stats(data_plot,
 
     ax.set_title(title, size=title_label_size)
     plt.xlim(xlim)
-    # ax.xaxis.set_major_locator(plticker.MultipleLocator(base=1))
-
     plt.xticks(rotation=x_ticks_rotation)
-    # plt.legend(loc='best', fontsize=legend_size)
 
     plt.tight_layout()
     plt.show()
+
+
+def print_table_s7(dict_point_estimate, dict_df_bootstrap):
+    """
+        print Table S7: area-adjusted (stratified) estimates of the mean reference %ISA,
+        mean mapped %ISA and the accuracy statistics, with the 95% confidence intervals
+        (2.5th and 97.5th percentiles) from the bootstrap replicates.
+
+        :param dict_point_estimate: dict of the full-sample (point) estimates of each dataset
+        :param dict_df_bootstrap: dict of the bootstrapping DataFrame of each dataset
+        :return: summary DataFrame of Table S7
+    """
+
+    def estimate_ci(point_value, df_bootstrap, column_name, decimals):
+        value_95 = np.percentile(df_bootstrap[column_name], [2.5, 97.5])
+        return f'{point_value:.{decimals}f} [{value_95[0]:.{decimals}f}, {value_95[1]:.{decimals}f}]'
+
+    dataset_label = {'conus_isp': 'CONUS %ISA', 'annual_nlcd': 'Annual NLCD %ISA'}
+    rows = []
+    for dataset_name in ['conus_isp', 'annual_nlcd']:
+        point = dict_point_estimate[dataset_name]
+        df_bootstrap = dict_df_bootstrap[dataset_name]
+        relative_bias_point = point['bias_weight'] / point['weighted_reference'] * 100
+        relative_mae_point = point['mae_weight'] / point['weighted_reference'] * 100
+
+        rows.append({'Data': dataset_label[dataset_name],
+                     'Mean reference %ISA': estimate_ci(point['weighted_reference'], df_bootstrap,
+                                                        'weighted reference %ISA', 2),
+                     'Mean mapped %ISA': estimate_ci(point['weighted_mapped'], df_bootstrap,
+                                                     'weighted mapped %ISA', 2),
+                     'Bias (%)': estimate_ci(point['bias_weight'], df_bootstrap, 'bias_weight', 2),
+                     'Relative bias (%)': estimate_ci(relative_bias_point, df_bootstrap, 'relative bias', 0),
+                     'MAE (%)': estimate_ci(point['mae_weight'], df_bootstrap, 'mae_weight', 2),
+                     'Relative MAE (%)': estimate_ci(relative_mae_point, df_bootstrap, 'relative MAE', 0),
+                     'RMSE (%)': estimate_ci(point['rmse_weight'], df_bootstrap, 'rmse_weight', 2)})
+
+    df_table_s7 = pd.DataFrame(rows, columns=['Data', 'Mean reference %ISA', 'Mean mapped %ISA',
+                                              'Bias (%)', 'Relative bias (%)', 'MAE (%)',
+                                              'Relative MAE (%)', 'RMSE (%)'])
+
+    print('\nTable S7. Area-adjusted (stratified) estimates of the mean and accuracy of percent impervious')
+    print('surface area (%ISA) for the CONUS %ISA and Annual NLCD %ISA products, based on the central pixel')
+    print('of the 50 sample blocks during 2010 and 2020. Numbers in brackets give 95% confidence intervals')
+    print('from 10,000 bootstrap replicates. Bias is mapped minus reference. Relative bias and relative MAE')
+    print('are expressed as percentages of the mean reference %ISA. MAE and RMSE denote mean absolute error')
+    print('and root mean square error. Both products are evaluated against the same stratified sample.')
+    print(df_table_s7.to_string(index=False))
+    return df_table_s7
 
 
 # def main():
@@ -161,72 +279,74 @@ if __name__ == '__main__':
 
     (weight_ns_mean, weight_is_mean) = get_ns_is_weight(array_target_year=array_target_year)
 
-    ##
-    (bias_weight, mae_weight, rmse_weight) = calculate_unbias_accuracy(array_conus_isp,
-                                                                       array_reference_isp,
-                                                                       weight_ns_mean,
-                                                                       weight_is_mean,
-                                                                       print_flag=True)
+    # the strata of the sample design: "ISP = 0" stratum (30 blocks) and "ISP > 0" stratum (20 blocks)
+    mask_stratum_ns = array_conus_isp == 0
+    assert mask_stratum_ns.sum() == 30 and (~mask_stratum_ns).sum() == 20, \
+        'Expected 30 sample blocks in the "ISP = 0" stratum and 20 in the "ISP > 0" stratum'
 
-    print(f'bias_weight: {bias_weight}, mae_weight: {mae_weight}, rmse_weight: {rmse_weight}')
+    # full-sample (point) estimates
+    result_conus_isp = calculate_stratified_weighted_accuracy(array_conus_isp, array_reference_isp,
+                                                              mask_stratum_ns,
+                                                              weight_ns_mean, weight_is_mean)
+    result_annual_nlcd = calculate_stratified_weighted_accuracy(array_annual_nlcd_isp, array_reference_isp,
+                                                                mask_stratum_ns,
+                                                                weight_ns_mean, weight_is_mean)
 
-    ## bootstrapping strategy #1
+    print('CONUS IS full-sample: bias_weight={:.6f}, mae_weight={:.6f}, rmse_weight={:.6f}'.format(
+        result_conus_isp['bias_weight'], result_conus_isp['mae_weight'], result_conus_isp['rmse_weight']))
+    print('Annual NLCD full-sample: bias_weight={:.6f}, mae_weight={:.6f}, rmse_weight={:.6f}'.format(
+        result_annual_nlcd['bias_weight'], result_annual_nlcd['mae_weight'], result_annual_nlcd['rmse_weight']))
+
+    # stratified bootstrapping
     bootstrapping_times = 10000
-    # bootstrapping_size = 20   # the number of sample blocks for each bootstrapping
+    random_seed = 42
 
-    for bootstrapping_size in [20]:
+    output_folder = join(rootpath, 'results', 'accuracy_assessment', 'conus_is_pct',
+                         'conus_isp_bootstrapping_results')
+    if not exists(output_folder):
+        os.makedirs(output_folder, exist_ok=True)
 
-        df_bootstrapping_accuracy_one = bootstrapping_strategy_one(bootstrapping_times=bootstrapping_times,
-                                                                   bootstrapping_size=bootstrapping_size,
-                                                                   array_reference_isp=array_reference_isp,
-                                                                   array_conus_isp=array_conus_isp,
-                                                                   weight_ns_mean=weight_ns_mean,
-                                                                   weight_is_mean=weight_is_mean)
+    dict_point_estimate = {'conus_isp': result_conus_isp, 'annual_nlcd': result_annual_nlcd}
+    dict_df_bootstrap = {}
 
-        # get the 95% confidence interval for the accuracy (2.5th and 97.5th percentiles)
-        bias_weight_95 = np.percentile(df_bootstrapping_accuracy_one['bias_weight'], [2.5, 97.5])
-        mae_weight_95 = np.percentile(df_bootstrapping_accuracy_one['mae_weight'], [2.5, 97.5])
-        rmse_weight_95 = np.percentile(df_bootstrapping_accuracy_one['rmse_weight'], [2.5, 97.5])
+    dataset_list = [('conus_isp', array_conus_isp, 'conus_isp_bootstrapping_10000.csv'),
+                    ('annual_nlcd', array_annual_nlcd_isp, 'annual_nlcd_bootstrapping_10000.csv')]
 
-        print(f'bias_weight_95: {bias_weight_95}, mae_weight_95: {mae_weight_95}, rmse_weight_95: {rmse_weight_95}')
+    for dataset_name, array_mapped_isp, output_csv in dataset_list:
 
-        bias_mean_bootstrap = np.nanmean(df_bootstrapping_accuracy_one['bias_weight'])
-        mae_mean_bootstrap = np.nanmean(df_bootstrapping_accuracy_one['mae_weight'])
-        rmse_mean_bootstrap = np.nanmean(df_bootstrapping_accuracy_one['rmse_weight'])
+        print(f'\nStratified bootstrapping for {dataset_name} ({bootstrapping_times} replicates)...')
+        df_bootstrapping = bootstrapping_stratified(bootstrapping_times=bootstrapping_times,
+                                                    array_mapped_isp=array_mapped_isp,
+                                                    array_reference_isp=array_reference_isp,
+                                                    mask_stratum_ns=mask_stratum_ns,
+                                                    weight_ns_mean=weight_ns_mean,
+                                                    weight_is_mean=weight_is_mean,
+                                                    random_seed=random_seed)
 
-        print(f'bias_weight mean: {bias_mean_bootstrap}, mae_weight mean: {mae_mean_bootstrap}, rmse_weight mean: {rmse_mean_bootstrap}')
+        output_filename = join(output_folder, output_csv)
+        df_bootstrapping.to_csv(output_filename, index=False)
+        dict_df_bootstrap[dataset_name] = df_bootstrapping
+        print(f'bootstrapping results saved to: {output_filename}')
 
-        hist_plot_stats(df_bootstrapping_accuracy_one['bias_weight'].values,
-                        title=f'{bootstrapping_times} Bootstrapping bias {bootstrapping_size} 95% CI [{bias_weight_95[0]:.2f} {bias_weight_95[1]:.2f}]',
-                        x_label='Bias', )
-
-        hist_plot_stats(df_bootstrapping_accuracy_one['mae_weight'].values,
-                        title=f'{bootstrapping_times} Bootstrapping MAE {bootstrapping_size} 95% CI [{mae_weight_95[0]:.2f} {mae_weight_95[1]:.2f}]',
-                        x_label='MAE', )
-
-        hist_plot_stats(df_bootstrapping_accuracy_one['rmse_weight'].values,
-                        title=f'{bootstrapping_times} Bootstrapping RMSE {bootstrapping_size} 95% CI [{rmse_weight_95[0]:.2f} {rmse_weight_95[1]:.2f}]',
-                        x_label='RMSE', )
-
-        # output_folder = join(rootpath, 'results', 'accuracy_assessment', 'conus_is_pct', sample_folder,
-        #                      f'conus_isp_bootstrapping_results', )
-        # if not exists(output_folder):
-        #     os.makedirs(output_folder, exist_ok=True)
+        # # 95% confidence interval (2.5th and 97.5th percentiles)
+        # for column_stat, label_stat in [('weighted reference %ISA', 'mean reference %ISA'),
+        #                                 ('weighted mapped %ISA', 'mean mapped %ISA'),
+        #                                 ('bias_weight', 'bias'),
+        #                                 ('mae_weight', 'mae'),
+        #                                 ('rmse_weight', 'rmse')]:
+        #     stats_95 = np.percentile(df_bootstrapping[column_stat], [2.5, 97.5])
+        #     print('{} {} 95% CI: [{:.3f}, {:.3f}], bootstrap mean: {:.3f}'.format(
+        #         dataset_name, label_stat, stats_95[0], stats_95[1], df_bootstrapping[column_stat].mean()))
         #
-        # output_filename = join(output_folder,
-        #                        f'conus_isp_{output_filename_prefix}_bootstrapping_{bootstrapping_size}_accuracy_{bootstrapping_times}.csv')
-        #
-        # df_bootstrapping_accuracy_one.to_csv(output_filename, index=False)
+        # # plot the bootstrap distributions
+        # for column_stat, label_stat in [('bias_weight', 'Bias'),
+        #                                 ('mae_weight', 'MAE'),
+        #                                 ('rmse_weight', 'RMSE')]:
+        #     stats_95 = np.percentile(df_bootstrapping[column_stat], [2.5, 97.5])
+        #     hist_plot_stats(df_bootstrapping[column_stat].values,
+        #                     title=f'{bootstrapping_times} stratified bootstrapping {dataset_name} ' +
+        #                           f'{label_stat} 95% CI [{stats_95[0]:.2f}, {stats_95[1]:.2f}]',
+        #                     x_label=label_stat)
 
-
-
-
-
-
-
-
-
-
-
-
-
+    # summary table (Table S7)
+    print_table_s7(dict_point_estimate, dict_df_bootstrap)

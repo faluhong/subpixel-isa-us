@@ -96,7 +96,6 @@ if __name__ == '__main__':
     print(f'match_flag: {match_flag}')
     print(f'processing {sample_folder}')
 
-    data_flag = 'conus_isp'
     isp_folder = 'individual_year_tile_post_processing_binary_is_ndvi015_sm'
 
     dict_is_change_type = {'1': 'stable natural',
@@ -114,8 +113,6 @@ if __name__ == '__main__':
 
     # get the count and weight
     (array_weight, array_count) = get_weight_for_whole_conus_is_change_type(array_target_year=np.arange(2000, 2021) ,
-                                                                            data_flag=data_flag,
-                                                                            isp_folder=isp_folder,
                                                                             rootpath_project_folder=None)
 
     # get the map and reference label based on the match flag
